@@ -71,7 +71,7 @@ export function PersonalizationLanding() {
         </article>
 
         <Link
-          href="/dashboard/personalization/grow"
+          href="/personalization/grow"
           className="group flex h-full flex-col gap-5 rounded-[28px] border border-border bg-surface p-7 shadow-[0_18px_50px_rgba(13,20,33,0.07)] transition hover:border-brand/40 hover:shadow-[0_24px_60px_rgba(0,120,97,0.18)]"
         >
           <div className="flex items-center justify-between">

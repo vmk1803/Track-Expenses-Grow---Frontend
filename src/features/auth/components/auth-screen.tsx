@@ -15,6 +15,7 @@ import type {
 } from "@/features/auth/types/auth";
 import { useAppDispatch, useAppSelector } from "@/lib/store/hooks";
 import { cn } from "@/lib/utils/cn";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 
 function Field({
   label,
@@ -32,11 +33,11 @@ function Field({
         className={cn(
           "h-12 w-full rounded-2xl border bg-background px-4 text-sm text-foreground outline-none transition",
           error
-            ? "border-rose-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-200"
+            ? "border-rose-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-200 dark:focus:ring-rose-500/30"
             : "border-border focus:border-brand focus:ring-2 focus:ring-brand/20"
         )}
       />
-      {error ? <p className="text-sm text-rose-600">{error}</p> : null}
+      {error ? <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p> : null}
     </label>
   );
 }
@@ -144,14 +145,14 @@ export function AuthScreen({ nextPath }: { nextPath: string }) {
   };
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(circle_at_top,_rgba(0,120,97,0.18),_transparent_34%),linear-gradient(180deg,#f6f1e8_0%,#f1ece1_100%)] text-foreground">
+    <div className="min-h-screen bg-[radial-gradient(circle_at_top,_rgba(0,120,97,0.18),_transparent_34%),linear-gradient(180deg,#f6f1e8_0%,#f1ece1_100%)] text-foreground dark:bg-[radial-gradient(circle_at_top,_rgba(0,120,97,0.22),_transparent_34%),linear-gradient(180deg,var(--card)_0%,var(--background)_100%)]">
       <header className="mx-auto flex w-full max-w-7xl items-center justify-between px-4 py-6 sm:px-6 lg:px-8">
         <div className="flex items-center gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-brand text-sm font-semibold text-white shadow-[0_16px_34px_rgba(0,120,97,0.32)]">
             TG
           </div>
           <div>
-            <p className="text-sm font-semibold tracking-[0.08em] text-brand-strong">
+            <p className="text-sm font-semibold tracking-[0.08em] text-brand-strong dark:text-emerald-400">
               FINANCIAL GROWTH SUPPORT
             </p>
             <h1 className="text-lg font-semibold text-foreground">
@@ -160,16 +161,19 @@ export function AuthScreen({ nextPath }: { nextPath: string }) {
           </div>
         </div>
 
-        <p className="hidden text-sm text-copy-muted md:block">
-          Budget with clarity. Grow with confidence.
-        </p>
+        <div className="flex items-center gap-4">
+          <p className="hidden text-sm text-copy-muted md:block">
+            Budget with clarity. Grow with confidence.
+          </p>
+          <ThemeToggle />
+        </div>
       </header>
 
       <main className="mx-auto flex min-h-[calc(100vh-92px)] w-full max-w-7xl items-center justify-center px-4 pb-10 sm:px-6 lg:px-8">
         <div className="grid w-full max-w-6xl gap-8 lg:grid-cols-[1.08fr_0.92fr]">
-          <section className="hidden rounded-[32px] border border-white/45 bg-white/50 p-10 shadow-[0_28px_90px_rgba(13,20,33,0.1)] backdrop-blur lg:flex lg:flex-col lg:justify-between">
+          <section className="hidden rounded-[32px] border border-white/45 bg-white/50 p-10 dark:border-border dark:bg-card/60 shadow-[0_28px_90px_rgba(13,20,33,0.1)] backdrop-blur lg:flex lg:flex-col lg:justify-between">
             <div className="space-y-6">
-              <div className="inline-flex w-fit items-center rounded-full border border-brand/20 bg-brand/10 px-3 py-1 text-xs font-semibold tracking-[0.08em] text-brand-strong">
+              <div className="inline-flex w-fit items-center rounded-full border border-brand/20 bg-brand/10 px-3 py-1 text-xs font-semibold tracking-[0.08em] text-brand-strong dark:text-emerald-400">
                 Phase 1 frontend foundation
               </div>
               <div className="space-y-4">
@@ -202,9 +206,9 @@ export function AuthScreen({ nextPath }: { nextPath: string }) {
           </section>
 
           <section className="mx-auto flex w-full max-w-xl items-center justify-center">
-            <div className="w-full rounded-[32px] border border-white/65 bg-white/82 p-6 shadow-[0_28px_120px_rgba(13,20,33,0.14)] backdrop-blur sm:p-8">
+            <div className="w-full rounded-[32px] border border-white/65 bg-white/82 p-6 dark:border-border dark:bg-card/90 shadow-[0_28px_120px_rgba(13,20,33,0.14)] backdrop-blur sm:p-8">
               <div className="space-y-2">
-                <p className="text-sm font-semibold uppercase tracking-[0.08em] text-brand-strong">
+                <p className="text-sm font-semibold uppercase tracking-[0.08em] text-brand-strong dark:text-emerald-400">
                   {mode === "login" ? "Welcome back" : "Create your account"}
                 </p>
                 <h2 className="text-3xl font-semibold text-foreground">
@@ -226,7 +230,7 @@ export function AuthScreen({ nextPath }: { nextPath: string }) {
                   className={cn(
                     "rounded-full px-4 py-2 text-sm font-medium transition",
                     mode === "login"
-                      ? "bg-foreground text-white"
+                      ? "bg-foreground text-background"
                       : "text-copy-muted"
                   )}
                 >
@@ -238,7 +242,7 @@ export function AuthScreen({ nextPath }: { nextPath: string }) {
                   className={cn(
                     "rounded-full px-4 py-2 text-sm font-medium transition",
                     mode === "signup"
-                      ? "bg-foreground text-white"
+                      ? "bg-foreground text-background"
                       : "text-copy-muted"
                   )}
                 >
@@ -247,7 +251,7 @@ export function AuthScreen({ nextPath }: { nextPath: string }) {
               </div>
 
               {(localError || authError) && (
-                <div className="mt-6 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+                <div className="mt-6 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-300">
                   {localError || authError}
                 </div>
               )}

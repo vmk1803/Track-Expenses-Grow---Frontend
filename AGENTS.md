@@ -27,7 +27,7 @@ Implemented today:
 - Redux-backed session state
 - access + refresh token persistence in local storage
 - 15-minute access token with silent refresh via 30-day rotating refresh token
-- protected dashboard shell
+- protected app pages with a shared sticky header (`ui/header`)
 - `Expenses` dashboard home: budget summary, category usage, paginated expense list (Overview was merged into it)
 - live `Income` feature with backend integration
 
@@ -58,24 +58,25 @@ Not fully implemented yet:
 ├── src/
 │   ├── app/
 │   │   ├── (app)/
-│   │   │   └── dashboard/
-│   │   │       ├── personalization/page.tsx
-│   │   │       ├── expenses/page.tsx
-│   │   │       ├── income/page.tsx
-│   │   │       ├── layout.tsx
-│   │   │       └── page.tsx
+│   │   │   ├── personalization/page.tsx
+│   │   │   ├── personalization/grow/page.tsx
+│   │   │   ├── expenses/page.tsx
+│   │   │   ├── income/page.tsx
+│   │   │   └── layout.tsx
 │   │   ├── globals.css
 │   │   ├── icon.svg
 │   │   ├── layout.tsx
 │   │   └── page.tsx
 │   ├── components/
 │   │   ├── layout/
-│   │   │   ├── dashboard-shell.tsx
+│   │   │   ├── page-container.tsx
 │   │   │   └── protected-route.tsx
 │   │   ├── providers/
 │   │   │   ├── app-providers.tsx
 │   │   │   └── auth-bootstrapper.tsx
 │   │   └── ui/
+│   │       ├── header.tsx
+│   │       ├── theme-toggle.tsx
 │   │       └── pagination.tsx
 │   ├── config/
 │   │   └── env.ts
@@ -141,22 +142,25 @@ Do not scatter raw `fetch()` calls through UI components. Create service files t
 - public entry point
 - resolves `next` query parameter
 - renders `AuthScreen`
-- defaults successful auth redirect to `/dashboard/expenses`
+- defaults successful auth redirect to `/expenses`
 
 ### Protected routes
 
-`src/app/(app)/dashboard/layout.tsx`
+`src/app/(app)/layout.tsx`
 
-- wraps all dashboard screens in `ProtectedRoute`
-- wraps authenticated content in `DashboardShell`
+- wraps every page in the `(app)` route group in `ProtectedRoute`
+- does not render any chrome; each page renders `<Header />` + `<PageContainer>` itself
 
-All dashboard pages inherit auth protection automatically.
+All pages under `(app)/` inherit auth protection automatically.
 
-### Current dashboard routes
+### Current protected routes
 
-- `/dashboard/expenses`
-- `/dashboard/income`
-- `/dashboard/personalization`
+- `/expenses`
+- `/income`
+- `/personalization`
+- `/personalization/grow`
+
+There is no `/dashboard` segment and no legacy redirects.
 
 ## App Bootstrap And Session Flow
 
@@ -356,17 +360,18 @@ When implementing new UI:
 - prefer calm, trustworthy finance UI rather than flashy dashboards
 - keep active states and CTA contrast strong
 
-## Dashboard Shell
+## App Header And Page Frame
 
-`src/components/layout/dashboard-shell.tsx`
+`src/components/ui/header.tsx` (rendered by every protected page)
 
-Responsibilities:
-
-- authenticated header
+- sticky authenticated header
 - user greeting
-- nav tabs
-- logout action
-- page frame for all protected content
+- nav tabs, centered on large screens (second row below `lg`)
+- theme toggle and logout action
+
+`src/components/layout/page-container.tsx`
+
+- shared `<main>` frame for page content
 
 ### Navigation rule
 
@@ -378,7 +383,7 @@ The `Income` module is the best current reference for future feature work.
 
 ### Files
 
-- `src/app/(app)/dashboard/income/page.tsx`
+- `src/app/(app)/income/page.tsx`
 - `src/features/income/components/income-screen.tsx`
 - `src/features/income/services/income-service.ts`
 - `src/features/income/types/income.ts`
@@ -565,7 +570,7 @@ To understand the app quickly, read in this order:
 5. `src/components/providers/auth-bootstrapper.tsx`
 6. `src/features/auth/state/auth-slice.ts`
 7. `src/components/layout/protected-route.tsx`
-8. `src/components/layout/dashboard-shell.tsx`
+8. `src/components/ui/header.tsx`
 9. `src/features/auth/components/auth-screen.tsx`
 10. `src/features/income/components/income-screen.tsx`
 

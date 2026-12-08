@@ -97,12 +97,12 @@ function ErrorState({
   onRetry: () => void;
 }) {
   return (
-    <div className="space-y-3 rounded-[24px] border border-rose-200 bg-rose-50 px-5 py-6 text-sm text-rose-800">
+    <div className="space-y-3 rounded-[24px] border border-rose-200 bg-rose-50 px-5 py-6 text-sm text-rose-800 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-300">
       <p className="font-semibold">{message}</p>
       <button
         type="button"
         onClick={onRetry}
-        className="inline-flex h-9 items-center justify-center rounded-xl border border-rose-300 bg-white px-3 text-xs font-semibold text-rose-800 transition hover:bg-rose-100"
+        className="inline-flex h-9 items-center justify-center rounded-xl border border-rose-300 bg-white px-3 text-xs font-semibold text-rose-800 transition hover:bg-rose-100 dark:border-rose-500/50 dark:bg-transparent dark:text-rose-300 dark:hover:bg-rose-500/20"
       >
         Try again
       </button>

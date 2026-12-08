@@ -4,86 +4,84 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Frontend for **Track Expenses & Grow**, a personal-finance app. Next.js 16 (App Router, Webpack), React 19, TypeScript, Redux Toolkit, Tailwind CSS v4, Zod. The backend is a separate REST API consumed via `NEXT_PUBLIC_API_BASE_URL` and lives at `/Users/vasanthamuralikrishna/Documents/Personal/repos/Track Expenses & Grow`.
+Frontend for **Track Expenses & Grow**, a personal-finance app. Next.js 16 (App Router, Webpack), React 19, TypeScript, Redux Toolkit, Tailwind CSS v4 + shadcn/ui, Zod. The backend is a separate Express API in the sibling folder `../Track Expenses & Grow`, consumed via `NEXT_PUBLIC_API_BASE_URL`.
 
-`AGENTS.md` is the long-form operating manual for this repo. Read it for module-by-module behavior. This file captures the load-bearing patterns to avoid breaking.
+`AGENTS.md` is the long-form module-by-module manual. **Its session/token sections are outdated.** They describe a localStorage refresh token that no longer exists. Trust this file and the code for auth.
 
 ## Commands
 
 ```bash
-npm run dev     # next dev --webpack
-npm run build   # next build --webpack
-npm run start   # next start
-npm run lint    # eslint .
+npm run dev -- -p 3002   # next dev --webpack; port 3002 is required (see below)
+npm run build            # next build --webpack
+npm run lint             # eslint .
+npx tsc --noEmit -p .    # type-check
 ```
 
-There is no test runner configured. Don't claim test coverage exists. The project uses `--webpack` (not Turbopack) — preserve that flag when modifying scripts.
-
-`@/*` resolves to `./src/*` (see `tsconfig.json`).
+- **Port 3002:** the backend's CORS origin is hard-coded to `http://localhost:3002` with `credentials: true`. Served from any other port, the refresh cookie and every API call fail.
+- **Tests:** there is no test runner. Don't claim test coverage exists.
+- **Webpack:** keep the `--webpack` flag (not Turbopack) when editing scripts.
+- **Path alias:** `@/*` → `./src/*`.
 
 ## Architecture
 
-### Layered structure (enforce strictly)
+### Layers (enforce strictly)
 
-- `src/app/` — routes only. Read params, compose layout, mount a feature component. No business logic, no `fetch()`.
-- `src/features/<name>/` — domain code, organized as `components/`, `services/`, `types/`, `schemas/`, optional `state/`. `auth` and `income` are the reference implementations; mirror their shape for new features.
-- `src/components/` — cross-feature shell, providers and shared UI primitives (e.g. `dashboard-shell`, `protected-route`, `app-providers`, `auth-bootstrapper`, `ui/pagination`). Interactive primitives build on `@headlessui/react` styled with Tailwind.
-- `src/lib/` — `api/http-client.ts`, `store/`, `utils/`. Don't dump feature-specific helpers here.
-- `src/config/env.ts` — Zod-validated env. Every new `NEXT_PUBLIC_*` var must be added here AND in `.env.example`.
+- **`src/app/`:** routes only. Read params, compose layout, mount a feature component. No business logic, no `fetch()`.
+- **`src/features/<name>/`:** domain code in `components/`, `services/`, `types/`, `schemas/`, and optionally `state/` and `utils/`. `auth` and `income` are the reference shapes.
+- **`src/components/`:** cross-feature chrome and primitives. Contents:
+  - `ui/`: shadcn-style primitives, plus `header.tsx` (the app header) and `theme-toggle.tsx`
+  - `layout/`: `protected-route.tsx`, `page-container.tsx`
+  - `providers/`
+- **`src/lib/`:** `api/` (http client + auth bridge), `store/`, `utils/`. Feature-specific helpers don't belong here.
+- **`src/config/env.ts`:** Zod-validated env. Any new `NEXT_PUBLIC_*` var must be added here and in `.env.example`.
 
-### Routing & auth
+### Routing
 
-- Public entry: `src/app/page.tsx` renders `AuthScreen`, honors `?next=` for post-login redirect, defaults to `/dashboard/expenses` (the dashboard home; `/dashboard` and the old `/dashboard/overview` redirect there).
-- Protected area: `src/app/(app)/dashboard/layout.tsx` wraps every dashboard route in `ProtectedRoute` + `DashboardShell`. Adding a new dashboard page automatically inherits auth — don't re-wrap.
-- `ProtectedRoute` states: `idle`/`bootstrapping`/`submitting` → loader; `anonymous` → redirect to `/?next=<path>`; `authenticated` → render. Preserve this contract.
+- **Public entry:** `src/app/page.tsx` renders `AuthScreen` and honours `?next=` (it must start with `/`). The default post-login target is `/expenses`. There is no `/dashboard` segment and there are no redirects.
+- **Protected routes:** everything under the `src/app/(app)/` route group: `/expenses`, `/income`, `/personalization`, `/personalization/grow`.
+  - `(app)/layout.tsx` wraps them in `ProtectedRoute` only, so new pages there inherit auth automatically.
+  - Each page renders its own chrome: `<Header />` (`components/ui/header.tsx`, sticky, holds the nav items) followed by `<PageContainer>` around the feature screen. **New pages must do the same.** When adding a top-level section, also add it to `navItems` in `header.tsx`.
+- **`ProtectedRoute` states:** `idle`/`bootstrapping`/`submitting` show a loader, `anonymous` redirects to `/?next=<path>`, `authenticated` renders the page. Keep this contract.
 
-### Session bootstrap (canonical — do not duplicate)
+### Auth and session (cookie-based)
 
-1. `app/layout.tsx` mounts `AppProviders` (Redux Provider).
-2. `AuthBootstrapper` runs once on the client. It registers the auth bridge (see below) and reads `track-expenses-grow.refreshToken` from localStorage.
-3. If a refresh token exists, dispatches `rehydrateSession(refreshToken)` → `POST /auth/refresh` → resolves to `authenticated` (with new access + refresh tokens) or `anonymous`.
-
-Auth statuses: `idle | bootstrapping | submitting | authenticated | anonymous`. Token persistence (both tokens) lives in `src/lib/utils/auth-storage.ts`.
-
-### Token model
-
-- **Access token** (JWT, 15 min): sent as `Authorization: Bearer <token>` on every protected request.
-- **Refresh token** (opaque, 30 days): sent in the JSON body of `/auth/refresh` and `/auth/logout`. Backend **rotates** it on every refresh — always persist whatever `/auth/refresh` returns.
-- Both tokens live in `localStorage` and are mirrored in Redux (`state.auth.accessToken`, `state.auth.refreshToken`).
-- `/auth/login`, `/auth/signup`, `/auth/refresh`, `/auth/logout` all return `{ accessToken, refreshToken, user }` (logout returns 204).
-
-### Redux
-
-Single `auth` slice today (`src/lib/store/store.ts`). Always use the typed hooks `useAppDispatch`, `useAppSelector`, `useAppStore` from `src/lib/store/hooks.ts` — never raw `useDispatch`/`useSelector`.
+- **Access token** (JWT, 15 min): held **only in Redux memory** (`state.auth.accessToken`) and never persisted. Feature services take it as `token` and send it as `Authorization: Bearer`.
+- **Refresh token:** an **HttpOnly cookie** that the backend sets on `/auth/login`, `/auth/signup` and `/auth/refresh`. JS never sees it. `apiRequest` sends every request with `credentials: "include"`, so `/auth/refresh` and `/auth/logout` take no body.
+- **Bootstrap:** `app/layout.tsx` mounts `AppProviders`. `AuthBootstrapper` runs once on the client:
+  1. It registers the auth bridge.
+  2. It **always** dispatches `rehydrateSession()`, which calls `POST /auth/refresh`. The cookie decides whether the result is `authenticated` or `anonymous`.
+  3. It rehydrates the personalization profile from localStorage.
+- **Auto-refresh on 401:** when a request carrying a `token` gets a 401, `apiRequest` calls `refreshAccessToken()` in `lib/api/auth-bridge.ts`. That call is single-flight (concurrent 401s share one refresh) and retries the request once. If the refresh fails, the bridge dispatches `sessionRevoked`. Auth endpoints pass `skipAuthRefresh: true`. Feature services shouldn't handle expiry themselves.
+- **Single session per user:** the backend allows one session per user. Logging in elsewhere makes this tab's next refresh fail (`LOGGED_IN_ELSEWHERE`), which drops the user to `anonymous`.
 
 ### API layer
 
-All HTTP goes through `apiRequest()` in `src/lib/api/http-client.ts`. It prepends `env.apiBaseUrl`, attaches `Authorization: Bearer <token>` when supplied, JSON-encodes bodies, handles 204, and normalizes errors into `ApiError { status, message, fieldErrors }` (validation issues become a `path → message` map). Feature UIs should consume `ApiError` directly. Never call `fetch()` from a component.
+- **Base URL:** all HTTP goes through `apiRequest()` in `src/lib/api/http-client.ts`. Paths are written without `/api` (`/auth/login`, `/expenses`) because the backend mounts everything under `/api`. `NEXT_PUBLIC_API_BASE_URL` must therefore include `/api`.
+- **Errors:** non-2xx responses become `ApiError { status, message, fieldErrors }`. `fieldErrors` is built from the backend's Zod `issues[]` as a `path → message` map. `ApiError` currently drops the backend's machine-readable `code` field. Add it there if a UI needs to branch on it rather than on status.
+- **No direct `fetch()`:** never call `fetch()` from a component. Each feature has one `services/<feature>-service.ts` wrapping `apiRequest`.
 
-Each feature exposes a `services/<feature>-service.ts` that wraps `apiRequest` — caller passes the bearer token from Redux.
+### State
 
-**Auto-refresh on 401.** If a request with `token` returns 401, `apiRequest` calls into `src/lib/api/auth-bridge.ts` to refresh tokens (single-flight: concurrent 401s share one `/auth/refresh` call) and retries the original request once with the new access token. If refresh fails, the bridge dispatches `sessionRevoked` and the 401 propagates. Auth endpoints opt out via `skipAuthRefresh: true` to avoid recursion. Feature services don't need to handle this — just pass `token` and let the http client deal with expiry.
+Redux has two slices: `auth` and `personalization` (`src/lib/store/store.ts`). Always use the typed `useAppDispatch` / `useAppSelector` / `useAppStore` from `src/lib/store/hooks.ts`.
 
-## Income feature — important domain rule
+## Feature notes
 
-`GET /income` returns multiple records but the UI treats `incomes[0]` as the single active editable plan. The backend persists the **whole plan**, not row-level records — every add/edit/delete sends the full updated payload via `PUT /income/:incomeId`. Row mutations are UI-only until save. Don't refactor toward per-row endpoints without confirming a backend change.
-
-Endpoints: `GET /income/categories`, `GET /income`, `POST /income`, `PUT /income/:incomeId`, `DELETE /income/:incomeId`.
-
-Client-side validation blocks: invalid total, invalid entry amount, duplicate categories, allocations exceeding total.
+- **Income:** `GET /income` returns a list, but the UI treats `incomes[0]` as the single editable plan. Every add/edit/delete sends the **whole plan** via `PUT /income/:incomeId`. Row edits are UI-only until save. Don't move to per-row endpoints without a backend change. Client-side checks block: an invalid total or entry amount, duplicate categories, and allocations above the total. Recurring monthly items (`features/recurring`, `/recurring` API) are managed from the income screen.
+- **Expenses → Smart Add** (`features/expenses/smart-add/`): one sentence, typed or spoken (Chrome Web Speech API in `voice/`), goes through two parsers. The rule-based parser runs in the browser (`parser/`), and the backend parses with AI (`POST /expenses/parse`, which always returns 200 with empty fields when AI is off). `utils/merge-parsed.ts` merges the two field by field: the AI value wins when it is at least as confident, and AI categories outside the active income plan are ignored. Nothing is saved until the user confirms the review card. Design doc: `../docs/smart-add-expenses.md`.
+- **Personalization:** the profile (inputs, recommendation, allocations) is stored **only in localStorage** under `track-expenses-grow.personalizationProfile.v2`, through `utils/personalization-storage.ts`. There is no backend persistence. The budget-rule catalog comes from `GET /personalization/rule-catalog`.
 
 ## Validation
 
-- Zod for stable, field-oriented schemas (see `features/auth/schemas/auth-schemas.ts`).
-- Plain runtime helpers for view-specific rules (see income allocation checks). Don't force Zod where it adds ceremony.
+Use Zod for stable, field-oriented schemas (e.g. `features/auth/schemas/auth-schemas.ts`). Use plain runtime helpers for view-specific rules, such as the income allocation checks.
 
-## Styling
+## Styling and theme
 
-Theme tokens live in `src/app/globals.css` (`--background`, `--foreground`, `--surface`, `--border`, `--copy-muted`, `--brand`, `--brand-strong`). Use them — don't introduce per-page palettes. The active dashboard nav tab requires strong text/background contrast (this regressed once before).
-
-## Conventions to preserve
-
-- Thin route files; logic in features.
-- One `services/` file per feature for REST.
-- Preserve the bootstrap → protected-route → shell flow.
-- Mirror `income`'s structure when scaffolding new domains (e.g. `personalization` placeholder exists and should follow this pattern when filled in). Feature-internal pure helpers may live in a `utils/` subdirectory.
+- **Tokens:** they live in `src/app/globals.css`. These include shadcn's (`--background`, `--card`, `--muted`, …) and the app's own (`--surface`, `--copy-muted`, `--brand`, `--brand-strong`). Use tokens instead of hard-coded colours (`bg-white`, hex values), because those break dark mode.
+- **Dark mode:** dark is the **default**, using the class strategy (`.dark` on `<html>`, `@custom-variant dark`). An inline script from `src/lib/utils/theme.ts` runs in `<head>` and applies a stored choice (`track-expenses-grow.theme`) before paint. `ThemeToggle` flips it.
+  - Any new token needs a value in **both** `:root` and `.dark`.
+  - Use a `dark:` variant only where a token can't express the colour.
+- **Nav contrast:** the active nav pill (`bg-brand-strong text-white`) needs strong contrast. This has regressed before. Don't lighten `--brand-strong` either: it sits behind white text.
+- **Two `cn` helpers:**
+  - `@/lib/utils` re-exports the `cn` package (clsx + tailwind-merge). shadcn components in `components/ui` use it.
+  - `@/lib/utils/cn` is a plain falsy-filter join that older feature code uses.
+- **New shadcn components:** add them with the shadcn CLI (`components.json`, style `radix-nova`, aliases under `@/components/ui`). Older interactive pieces use `@headlessui/react`.

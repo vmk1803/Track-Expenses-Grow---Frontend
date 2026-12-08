@@ -257,7 +257,7 @@ function ErrorPopup({
 
   return (
     <div className="pointer-events-none fixed right-4 top-4 z-50 w-full max-w-sm sm:right-6 sm:top-6">
-      <div className="pointer-events-auto rounded-[24px] border border-rose-200 bg-white px-5 py-4 shadow-[0_24px_60px_rgba(13,20,33,0.18)]">
+      <div className="pointer-events-auto rounded-[24px] border border-rose-200 bg-card px-5 py-4 shadow-[0_24px_60px_rgba(13,20,33,0.18)]">
         <div className="flex items-start justify-between gap-4">
           <div className="space-y-1">
             <p className="text-sm font-semibold text-rose-700">{notice.title}</p>
@@ -312,7 +312,7 @@ function ConfirmDeleteModal({
     >
       <DialogBackdrop className="fixed inset-0 bg-[rgba(13,20,33,0.42)]" />
       <div className="fixed inset-0 flex items-center justify-center p-4">
-        <DialogPanel className="w-full max-w-md rounded-[28px] border border-border bg-white p-6 shadow-[0_28px_80px_rgba(13,20,33,0.24)]">
+        <DialogPanel className="w-full max-w-md rounded-[28px] border border-border bg-card p-6 shadow-[0_28px_80px_rgba(13,20,33,0.24)]">
         <div className="space-y-3">
           <p className="text-sm font-semibold uppercase tracking-[0.08em] text-rose-600">
             Confirm delete
@@ -395,7 +395,7 @@ function ExpenseFormModal({
       <DialogBackdrop className="fixed inset-0 bg-[rgba(13,20,33,0.42)]" />
       <div className="fixed inset-0 overflow-y-auto">
         <div className="flex min-h-full items-center justify-center p-4">
-          <DialogPanel className="w-full max-w-lg rounded-[28px] border border-border bg-white p-6 shadow-[0_28px_80px_rgba(13,20,33,0.24)]">
+          <DialogPanel className="w-full max-w-lg rounded-[28px] border border-border bg-card p-6 shadow-[0_28px_80px_rgba(13,20,33,0.24)]">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <DialogTitle className="text-2xl font-semibold text-foreground">
@@ -1087,7 +1087,7 @@ export function ExpensesScreen() {
             </p>
             <div className="pt-2">
               <Link
-                href="/dashboard/income"
+                href="/income"
                 className="inline-flex h-12 items-center justify-center rounded-2xl bg-brand px-5 text-sm font-semibold text-white shadow-[0_16px_36px_rgba(0,120,97,0.24)] transition hover:bg-brand-strong"
               >
                 Go to income plan
@@ -1143,7 +1143,7 @@ export function ExpensesScreen() {
         />
 
         {pageError ? (
-          <div className="rounded-[24px] border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-700">
+          <div className="rounded-[24px] border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-300">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <span>{pageError}</span>
               <button
@@ -1151,7 +1151,7 @@ export function ExpensesScreen() {
                 onClick={() => {
                   void handleRefresh();
                 }}
-                className="inline-flex h-10 items-center justify-center rounded-2xl border border-rose-200 bg-white px-4 text-sm font-medium text-rose-700 transition hover:bg-rose-100"
+                className="inline-flex h-10 items-center justify-center rounded-2xl border border-rose-200 bg-white px-4 text-sm font-medium text-rose-700 transition hover:bg-rose-100 dark:border-rose-500/50 dark:bg-transparent dark:text-rose-300 dark:hover:bg-rose-500/20"
               >
                 Retry
               </button>

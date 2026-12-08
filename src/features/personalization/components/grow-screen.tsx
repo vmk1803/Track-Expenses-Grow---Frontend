@@ -21,7 +21,7 @@ export function GrowScreen() {
     <div className="space-y-10">
       <div className="space-y-4">
         <Link
-          href="/dashboard/personalization"
+          href="/personalization"
           className="inline-flex items-center gap-2 text-sm font-medium text-copy-muted transition hover:text-brand"
         >
           <svg

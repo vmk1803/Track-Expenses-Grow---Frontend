@@ -20,7 +20,7 @@ The frontend currently covers:
 - public auth entry flow at `/`
 - login and signup in a single auth screen
 - session persistence via Redux + local storage
-- protected dashboard shell
+- protected app pages with a shared sticky header
 - placeholder `Overview`, `Expenses`, and `AI Advice` tabs
 - live `Income` tab with backend-connected CRUD behavior
 
@@ -46,20 +46,18 @@ This means the app already has the core application shell and one real feature m
 ├── src/
 │   ├── app/
 │   │   ├── (app)/
-│   │   │   └── dashboard/
-│   │   │       ├── personalization/page.tsx
-│   │   │       ├── expenses/page.tsx
-│   │   │       ├── income/page.tsx
-│   │   │       ├── overview/page.tsx
-│   │   │       ├── layout.tsx
-│   │   │       └── page.tsx
+│   │   │   ├── personalization/page.tsx
+│   │   │   ├── personalization/grow/page.tsx
+│   │   │   ├── expenses/page.tsx
+│   │   │   ├── income/page.tsx
+│   │   │   └── layout.tsx
 │   │   ├── globals.css
 │   │   ├── icon.svg
 │   │   ├── layout.tsx
 │   │   └── page.tsx
 │   ├── components/
 │   │   ├── layout/
-│   │   │   ├── dashboard-shell.tsx
+│   │   │   ├── page-container.tsx
 │   │   │   └── protected-route.tsx
 │   │   └── providers/
 │   │       ├── app-providers.tsx
@@ -114,28 +112,28 @@ The main design choice here is: pages are only route wrappers, and actual featur
 `src/app/page.tsx`
 
 - resolves `next` query parameter
-- defaults post-login navigation to `/dashboard/overview`
+- defaults post-login navigation to `/expenses`
 - renders the auth screen directly
 
 This keeps `/` as the public entry point and avoids maintaining separate `/login` and `/signup` routes for now.
 
 ### Protected app routes
 
-`src/app/(app)/dashboard/layout.tsx`
+`src/app/(app)/layout.tsx`
 
-- wraps dashboard pages with `ProtectedRoute`
-- wraps authenticated content in `DashboardShell`
+- wraps every page in the `(app)` route group with `ProtectedRoute`
+- renders no chrome; each page renders `<Header />` + `<PageContainer>` itself
 
-All pages under `src/app/(app)/dashboard/*` inherit that protection automatically.
+All pages under `src/app/(app)/*` inherit that protection automatically.
 
-### Dashboard tabs
+### App tabs
 
-Current dashboard routes:
+Current protected routes (there is no `/dashboard` segment):
 
-- `/dashboard/overview`
-- `/dashboard/expenses`
-- `/dashboard/income`
-- `/dashboard/personalization`
+- `/expenses`
+- `/income`
+- `/personalization`
+- `/personalization/grow`
 
 At the moment:
 
@@ -248,17 +246,18 @@ Behavior:
 
 This is the core boundary that protects the entire dashboard area.
 
-## Dashboard Shell Workflow
+## App Header Workflow
 
-`src/components/layout/dashboard-shell.tsx`
+`src/components/ui/header.tsx` (rendered by every protected page)
 
 Responsibilities:
 
-- render the authenticated header
+- render the sticky authenticated header
 - show user greeting
-- render dashboard tab navigation
-- handle logout
-- provide a consistent content frame for all dashboard pages
+- render tab navigation, centered on large screens
+- theme toggle and logout
+
+`src/components/layout/page-container.tsx` provides the consistent `<main>` frame for page content.
 
 ### Active tab styling
 
@@ -333,7 +332,7 @@ The income module is currently the best reference for how feature development sh
 - `src/features/income/components/income-screen.tsx`
 - `src/features/income/services/income-service.ts`
 - `src/features/income/types/income.ts`
-- `src/app/(app)/dashboard/income/page.tsx`
+- `src/app/(app)/income/page.tsx`
 
 ### Backend contract used
 
@@ -361,7 +360,7 @@ Types include:
 
 ### Income page workflow
 
-1. authenticated user opens `/dashboard/income`
+1. authenticated user opens `/income`
 2. `IncomeScreen` fetches:
    - income categories
    - income records
@@ -537,7 +536,7 @@ When the expenses module is built, mirror the income shape:
 - `src/features/expenses/types/*`
 - `src/features/expenses/services/*`
 - `src/features/expenses/components/*`
-- route file under `src/app/(app)/dashboard/expenses/page.tsx`
+- route file under `src/app/(app)/expenses/page.tsx`
 
 ## Known Implementation Decisions
 
@@ -597,7 +596,7 @@ If someone is new to the repo, the best reading order is:
 5. `src/components/providers/auth-bootstrapper.tsx`
 6. `src/features/auth/state/auth-slice.ts`
 7. `src/components/layout/protected-route.tsx`
-8. `src/components/layout/dashboard-shell.tsx`
+8. `src/components/ui/header.tsx`
 9. `src/features/auth/components/auth-screen.tsx`
 10. `src/features/income/components/income-screen.tsx`
 
@@ -617,7 +616,7 @@ This frontend already has a solid foundation:
 
 - clear route separation
 - stable auth/session handling
-- a reusable dashboard shell
+- a reusable sticky app header
 - a working backend-integrated feature module
 
 The cleanest path forward is to keep extending it feature-by-feature using the same pattern established by `auth` and `income`.

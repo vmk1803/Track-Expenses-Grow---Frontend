@@ -1,14 +1,13 @@
-import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { ProtectedRoute } from "@/components/layout/protected-route";
 
-export default function DashboardLayout({
+export default function AppLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
   return (
     <ProtectedRoute>
-      <DashboardShell>{children}</DashboardShell>
+      <div className="min-h-screen bg-background">{children}</div>
     </ProtectedRoute>
   );
 }
