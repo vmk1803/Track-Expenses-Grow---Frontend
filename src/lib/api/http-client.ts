@@ -1,14 +1,18 @@
-import { env } from "@/config/env";
-import { refreshAccessToken } from "@/lib/api/auth-bridge";
-import type {
-  ApiErrorResponse,
-  ApiIssue,
-} from "@/features/auth/types/auth";
+// The API runs inside this Next.js app (src/app/api), so requests are same-origin.
+const API_BASE_URL = "/api";
 
 type RequestOptions = Omit<RequestInit, "body"> & {
   body?: unknown;
-  token?: string;
-  skipAuthRefresh?: boolean;
+};
+
+type ApiIssue = {
+  path: string;
+  message: string;
+};
+
+type ApiErrorResponse = {
+  message: string;
+  issues?: ApiIssue[];
 };
 
 export class ApiError extends Error {
@@ -23,26 +27,6 @@ export class ApiError extends Error {
       (issues ?? []).map((issue) => [issue.path, issue.message])
     );
   }
-}
-
-async function performRequest(
-  path: string,
-  init: RequestInit,
-  token: string | undefined,
-  headers: HeadersInit | undefined,
-  body: unknown
-) {
-  return fetch(`${env.apiBaseUrl}${path}`, {
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...headers,
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-    cache: "no-store",
-    credentials: "include",
-  });
 }
 
 async function readError(response: Response): Promise<ApiError> {
@@ -62,26 +46,24 @@ async function readError(response: Response): Promise<ApiError> {
   );
 }
 
+// The NextAuth session cookie authenticates each request; there is no token
+// to attach and nothing to refresh here.
 export async function apiRequest<T>(
   path: string,
   options: RequestOptions = {}
 ): Promise<T> {
-  const { body, headers, token, skipAuthRefresh, ...rest } = options;
+  const { body, headers, ...rest } = options;
 
-  let response = await performRequest(path, rest, token, headers, body);
-
-  if (response.status === 401 && token && !skipAuthRefresh) {
-    const refreshed = await refreshAccessToken();
-    if (refreshed) {
-      response = await performRequest(
-        path,
-        rest,
-        refreshed.accessToken,
-        headers,
-        body
-      );
-    }
-  }
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...rest,
+    headers: {
+      "Content-Type": "application/json",
+      ...headers,
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    cache: "no-store",
+    credentials: "include",
+  });
 
   if (!response.ok) {
     throw await readError(response);

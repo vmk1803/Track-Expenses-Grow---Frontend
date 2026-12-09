@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Frontend for **Track Expenses & Grow**, a personal-finance app. Next.js 16 (App Router, Webpack), React 19, TypeScript, Redux Toolkit, Tailwind CSS v4 + shadcn/ui, Zod. The backend is a separate Express API in the sibling folder `../Track Expenses & Grow`, consumed via `NEXT_PUBLIC_API_BASE_URL`.
 
-`AGENTS.md` is the long-form module-by-module manual. **Its session/token sections are outdated.** They describe a localStorage refresh token that no longer exists. Trust this file and the code for auth.
+`AGENTS.md` is the long-form module-by-module manual. **Its session/token sections are outdated.** Auth is now NextAuth (see below). Trust this file and the code for auth.
 
 ## Commands
 
@@ -37,32 +37,47 @@ npx tsc --noEmit -p .    # type-check
 
 ### Routing
 
-- **Public entry:** `src/app/page.tsx` renders `AuthScreen` and honours `?next=` (it must start with `/`). The default post-login target is `/expenses`. There is no `/dashboard` segment and there are no redirects.
+- **Public entry:** `src/app/page.tsx` renders `AuthScreen` and honours `?next=` (it must start with `/`). The default post-login target is `/expenses`. A visitor who is already signed in is redirected straight to `next`.
 - **Protected routes:** everything under the `src/app/(app)/` route group: `/expenses`, `/income`, `/personalization`, `/personalization/grow`.
   - `(app)/layout.tsx` wraps them in `ProtectedRoute` only, so new pages there inherit auth automatically.
   - Each page renders its own chrome: `<Header />` (`components/ui/header.tsx`, sticky, holds the nav items) followed by `<PageContainer>` around the feature screen. **New pages must do the same.** When adding a top-level section, also add it to `navItems` in `header.tsx`.
-- **`ProtectedRoute` states:** `idle`/`bootstrapping`/`submitting` show a loader, `anonymous` redirects to `/?next=<path>`, `authenticated` renders the page. Keep this contract.
+- **`ProtectedRoute` states:** these follow `useSession()`. `loading` shows a loader, `unauthenticated` redirects to `/?next=<path>`, `authenticated` renders the page. Keep this contract.
 
-### Auth and session (cookie-based)
+### Auth and session (NextAuth v5)
 
-- **Access token** (JWT, 15 min): held **only in Redux memory** (`state.auth.accessToken`) and never persisted. Feature services take it as `token` and send it as `Authorization: Bearer`.
-- **Refresh token:** an **HttpOnly cookie** that the backend sets on `/auth/login`, `/auth/signup` and `/auth/refresh`. JS never sees it. `apiRequest` sends every request with `credentials: "include"`, so `/auth/refresh` and `/auth/logout` take no body.
-- **Bootstrap:** `app/layout.tsx` mounts `AppProviders`. `AuthBootstrapper` runs once on the client:
-  1. It registers the auth bridge.
-  2. It **always** dispatches `rehydrateSession()`, which calls `POST /auth/refresh`. The cookie decides whether the result is `authenticated` or `anonymous`.
-  3. It rehydrates the personalization profile from localStorage.
-- **Auto-refresh on 401:** when a request carrying a `token` gets a 401, `apiRequest` calls `refreshAccessToken()` in `lib/api/auth-bridge.ts`. That call is single-flight (concurrent 401s share one refresh) and retries the request once. If the refresh fails, the bridge dispatches `sessionRevoked`. Auth endpoints pass `skipAuthRefresh: true`. Feature services shouldn't handle expiry themselves.
-- **Single session per user:** the backend allows one session per user. Logging in elsewhere makes this tab's next refresh fail (`LOGGED_IN_ELSEWHERE`), which drops the user to `anonymous`.
+- **Config:** `src/lib/auth/auth.ts` (server-only) exports `handlers`, `auth`, `signIn` and `signOut`. `src/app/api/auth/[...nextauth]/route.ts` re-exports the handlers.
+- **Provider:** Google only. There is no email/password login or signup.
+- **Storage:** the Prisma adapter stores users and their linked Google accounts in Postgres. The session is a JWT in an HttpOnly cookie that NextAuth sets; `session.user.id` is the database user id.
+- **Sign-in:** the login screen's `GoogleSignInButton` posts to the `signInWithGoogle` server action (`src/lib/auth/actions.ts`).
+- **Sign-out:** `Header` dispatches `resetPersonalization()` and then calls `signOut()` from `next-auth/react`.
+- **Reading the session:**
+  - client components use `useSession()`; `AppProviders` mounts `SessionProvider`
+  - server code uses `await auth()`
+- **No tokens on the client:** feature services take no token. The session cookie goes with each request (`credentials: "include"`), so server code must check it with `auth()`.
+- **Bootstrap:** `ProfileBootstrapper` (mounted by `AppProviders`) loads the personalization profile from localStorage once on the client.
 
 ### API layer
 
-- **Base URL:** all HTTP goes through `apiRequest()` in `src/lib/api/http-client.ts`. Paths are written without `/api` (`/auth/login`, `/expenses`) because the backend mounts everything under `/api`. `NEXT_PUBLIC_API_BASE_URL` must therefore include `/api`.
+- **Base URL:** all HTTP goes through `apiRequest()` in `src/lib/api/http-client.ts`, which calls this app's own `/api` (same origin). Paths are written without `/api` (`/income`, `/expenses`).
+- **Server side (the API, migrated from the old Express repo):**
+  - `src/app/api/<resource>/route.ts`: thin controllers wrapped in `withAuth` (`src/lib/http/handler.ts`). It reads the NextAuth session, returns 401 without one, and maps `ZodError`/`HttpError` to the `{ code?, message, issues? }` shape.
+  - `src/lib/services/`: business logic, plus the Groq client
+  - `src/lib/repository/`: Prisma queries
+  - `src/lib/types/`, `src/lib/schemas/`, `src/lib/prompts/`: server types, Zod schemas and the Smart Add prompt
+  - Endpoints:
+    - income: `/income`, `/income/categories`, `/income/:incomeId`
+    - recurring: `/recurring`, `/recurring/:recurringId`
+    - expenses: `/expenses`, `/expenses/categories`, `/expenses/:expenseId`
+    - Smart Add: `/expenses/parse`
+    - personalization: `/personalization/rule-catalog`
+  - **Recurring expenses:** there is no cron. `expenseService.listExpenses` calls `generateRecurringExpensesForMonth` (`lib/services/recurring-expense-generator.ts`) for the signed-in user before listing. The unique key on (`recurringId`, `spentDate`) keeps it to one row per template per month, even when requests race.
+  - **Smart Add AI:** needs `GROQ_API_KEY` in `.env`. `GROQ_API_URL` and `GROQ_API_MODEL` are optional. Without the key, `/expenses/parse` returns 200 with empty fields and only the browser's rule parser fills the card.
 - **Errors:** non-2xx responses become `ApiError { status, message, fieldErrors }`. `fieldErrors` is built from the backend's Zod `issues[]` as a `path → message` map. `ApiError` currently drops the backend's machine-readable `code` field. Add it there if a UI needs to branch on it rather than on status.
 - **No direct `fetch()`:** never call `fetch()` from a component. Each feature has one `services/<feature>-service.ts` wrapping `apiRequest`.
 
 ### State
 
-Redux has two slices: `auth` and `personalization` (`src/lib/store/store.ts`). Always use the typed `useAppDispatch` / `useAppSelector` / `useAppStore` from `src/lib/store/hooks.ts`.
+Redux has one slice: `personalization` (`src/lib/store/store.ts`). Auth state lives in NextAuth, not Redux. Always use the typed `useAppDispatch` / `useAppSelector` / `useAppStore` from `src/lib/store/hooks.ts`.
 
 ## Feature notes
 

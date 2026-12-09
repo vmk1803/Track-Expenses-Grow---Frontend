@@ -22,7 +22,6 @@ import type {
 } from "@/features/expenses/types/expense";
 import { getTodayDateInputValue } from "@/features/expenses/utils/date";
 import type { IncomeView } from "@/features/income/types/income";
-import { useAppSelector } from "@/lib/store/hooks";
 import { cn } from "@/lib/utils/cn";
 
 export type SmartAddSectionProps = {
@@ -61,24 +60,18 @@ export function SmartAddSection({
   onExpenseCreated,
   onSaveError,
 }: SmartAddSectionProps) {
-  const accessToken = useAppSelector((state) => state.auth.accessToken);
   const [submission, setSubmission] = useState<ActiveSubmission | null>(null);
   const [barKey, setBarKey] = useState(0);
   const [saving, setSaving] = useState(false);
   // True while POST /expenses/parse is in flight (like `saving` for Confirm).
   const [waitingForAi, setWaitingForAi] = useState(false);
 
-  /** The AI's result, or null when it's unavailable (no token, error, timeout). Never throws. */
+  /** The AI's result, or null when it's unavailable (error, timeout). Never throws. */
   const fetchAiParse = async (body: ParseExpenseRequest): Promise<AiParsedExpense | null> => {
-    if (!accessToken) {
-      return null;
-    }
-
     try {
       // 12 s = the API's 10 s Groq timeout plus some margin.
       const { parsed } = await smartAddService.parseExpense(
         body,
-        accessToken,
         AbortSignal.timeout(AI_PARSE_TIMEOUT_MS)
       );
       return parsed;
@@ -115,7 +108,7 @@ export function SmartAddSection({
   };
 
   const handleConfirm = async (draft: SmartAddDraft) => {
-    if (!submission || !accessToken || saving || waitingForAi) {
+    if (!submission || saving || waitingForAi) {
       return;
     }
 
@@ -124,8 +117,7 @@ export function SmartAddSection({
     try {
       // Always send both input fields; the API requires both or neither.
       const { expense } = await expenseService.createExpense(
-        { ...draft, inputText: submission.text, inputSource: submission.source },
-        accessToken
+        { ...draft, inputText: submission.text, inputSource: submission.source }
       );
 
       onExpenseCreated(expense);

@@ -1,0 +1,29 @@
+// How a Smart Add expense was entered.
+enum ExpenseInputSource {
+  voice
+  text
+}
+
+model Expense {
+  id          String              @id @default(uuid()) @db.Uuid
+  userId      String              @map("user_id") @db.Uuid
+  // Category code, validated by the service against the category list.
+  category    String              @map("category_code") @db.VarChar(32)
+  description String              @db.VarChar(255)
+  amount      Decimal             @db.Decimal(12, 2)
+  spentDate   DateTime            @map("spent_date") @db.Date
+  recurringId String?             @map("recurring_id") @db.Uuid
+  inputText   String?             @map("input_text") @db.VarChar(500)
+  inputSource ExpenseInputSource? @map("input_source")
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recurring RecurringExpense? @relation(fields: [recurringId], references: [id], onDelete: SetNull)
+
+  // One generated expense per recurring template per month.
+  @@unique([recurringId, spentDate])
+  // Postgres doesn't index foreign keys automatically.
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("expenses")
+}

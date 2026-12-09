@@ -7,36 +7,31 @@ import type {
 } from "@/features/income/types/income";
 
 export const incomeService = {
-  getIncomeCategories(token: string) {
+  getIncomeCategories() {
     return apiRequest<IncomeCategoriesResponse>("/income/categories", {
       method: "GET",
-      token,
     });
   },
-  listIncome(token: string) {
+  listIncome() {
     return apiRequest<IncomeListResponse>("/income", {
       method: "GET",
-      token,
     });
   },
-  createIncome(payload: IncomePayload, token: string) {
+  createIncome(payload: IncomePayload) {
     return apiRequest<IncomeRecordResponse>("/income", {
       method: "POST",
       body: payload,
-      token,
     });
   },
-  updateIncome(incomeId: string, payload: IncomePayload, token: string) {
+  updateIncome(incomeId: string, payload: IncomePayload) {
     return apiRequest<IncomeRecordResponse>(`/income/${incomeId}`, {
       method: "PUT",
       body: payload,
-      token,
     });
   },
-  deleteIncome(incomeId: string, token: string) {
+  deleteIncome(incomeId: string) {
     return apiRequest<void>(`/income/${incomeId}`, {
       method: "DELETE",
-      token,
     });
   },
 };

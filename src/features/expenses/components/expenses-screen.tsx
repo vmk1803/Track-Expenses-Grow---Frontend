@@ -38,7 +38,6 @@ import type {
   ExpenseView,
 } from "@/features/expenses/types/expense";
 import { ApiError } from "@/lib/api/http-client";
-import { useAppSelector } from "@/lib/store/hooks";
 import { cn } from "@/lib/utils/cn";
 
 type ExpenseDraft = {
@@ -546,8 +545,6 @@ function getBudgetErrorMessage(
 }
 
 export function ExpensesScreen() {
-  const accessToken = useAppSelector((state) => state.auth.accessToken);
-
   const [expenseCategories, setExpenseCategories] = useState<ExpenseCategory[]>(
     []
   );
@@ -615,18 +612,13 @@ export function ExpensesScreen() {
   }, []);
 
   const loadExpensesData = useCallback(async () => {
-    if (!accessToken) {
-      return;
-    }
-
-    const token = accessToken;
     setPageError(null);
 
     const [incomeResult, categoriesResult, expensesResult] =
       await Promise.allSettled([
-        incomeService.listIncome(token),
-        expenseService.getExpenseCategories(token),
-        expenseService.listExpenses(token),
+        incomeService.listIncome(),
+        expenseService.getExpenseCategories(),
+        expenseService.listExpenses(),
       ]);
 
     if (incomeResult.status === "fulfilled") {
@@ -656,14 +648,9 @@ export function ExpensesScreen() {
     if (nextError) {
       setPageError(nextError);
     }
-  }, [accessToken, resolveLoadError]);
+  }, [resolveLoadError]);
 
   useEffect(() => {
-    if (!accessToken) {
-      return;
-    }
-
-    const token = accessToken;
     let isMounted = true;
 
     async function run() {
@@ -672,9 +659,9 @@ export function ExpensesScreen() {
       try {
         const [incomeResult, categoriesResult, expensesResult] =
           await Promise.allSettled([
-            incomeService.listIncome(token),
-            expenseService.getExpenseCategories(token),
-            expenseService.listExpenses(token),
+            incomeService.listIncome(),
+            expenseService.getExpenseCategories(),
+            expenseService.listExpenses(),
           ]);
 
         if (!isMounted) {
@@ -717,7 +704,7 @@ export function ExpensesScreen() {
     return () => {
       isMounted = false;
     };
-  }, [accessToken, resolveLoadError]);
+  }, [resolveLoadError]);
 
   const currentIncome = activeIncome;
   const isEditMode = editingExpenseId !== null;
@@ -877,10 +864,6 @@ export function ExpensesScreen() {
   };
 
   const handleRefresh = async () => {
-    if (!accessToken) {
-      return;
-    }
-
     setIsRefreshing(true);
 
     try {
@@ -899,7 +882,7 @@ export function ExpensesScreen() {
   };
 
   const handleAddExpense = async () => {
-    if (!accessToken || !currentIncome) {
+    if (!currentIncome) {
       return;
     }
 
@@ -930,7 +913,7 @@ export function ExpensesScreen() {
         spentDate: newDraft.spentDate,
       };
 
-      const response = await expenseService.createExpense(payload, accessToken);
+      const response = await expenseService.createExpense(payload);
 
       setExpenses((current) => sortExpenses([response.expense, ...current]));
       setSelectedMonth(toMonthKey(response.expense.spentDate));
@@ -957,7 +940,7 @@ export function ExpensesScreen() {
   };
 
   const handleSaveEdit = async () => {
-    if (!accessToken || !editingExpenseId) {
+    if (!editingExpenseId) {
       return;
     }
 
@@ -991,8 +974,7 @@ export function ExpensesScreen() {
 
       const response = await expenseService.updateExpense(
         editingExpenseId,
-        payload,
-        accessToken
+        payload
       );
 
       setExpenses((current) =>
@@ -1018,14 +1000,14 @@ export function ExpensesScreen() {
   };
 
   const handleConfirmDelete = async () => {
-    if (!accessToken || !expensePendingDelete) {
+    if (!expensePendingDelete) {
       return;
     }
 
     setPendingAction(expensePendingDelete.id);
 
     try {
-      await expenseService.deleteExpense(expensePendingDelete.id, accessToken);
+      await expenseService.deleteExpense(expensePendingDelete.id);
       setExpenses((current) =>
         current.filter((expense) => expense.id !== expensePendingDelete.id)
       );

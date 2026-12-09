@@ -1,15 +1,18 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { SessionProvider } from "next-auth/react";
 import { Provider } from "react-redux";
-import { AuthBootstrapper } from "@/components/providers/auth-bootstrapper";
+import { ProfileBootstrapper } from "@/components/providers/profile-bootstrapper";
 import { store } from "@/lib/store/store";
 
 export function AppProviders({ children }: { children: ReactNode }) {
   return (
-    <Provider store={store}>
-      <AuthBootstrapper />
-      {children}
-    </Provider>
+    <SessionProvider>
+      <Provider store={store}>
+        <ProfileBootstrapper />
+        {children}
+      </Provider>
+    </SessionProvider>
   );
 }

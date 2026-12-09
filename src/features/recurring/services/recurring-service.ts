@@ -6,23 +6,20 @@ import type {
 } from "@/features/recurring/types/recurring";
 
 export const recurringService = {
-  listRecurring(token: string) {
+  listRecurring() {
     return apiRequest<RecurringListResponse>("/recurring", {
       method: "GET",
-      token,
     });
   },
-  createRecurring(payload: RecurringExpensePayload, token: string) {
+  createRecurring(payload: RecurringExpensePayload) {
     return apiRequest<RecurringRecordResponse>("/recurring", {
       method: "POST",
       body: payload,
-      token,
     });
   },
-  deleteRecurring(recurringId: string, token: string) {
+  deleteRecurring(recurringId: string) {
     return apiRequest<void>(`/recurring/${recurringId}`, {
       method: "DELETE",
-      token,
     });
   },
 };

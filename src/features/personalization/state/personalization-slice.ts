@@ -5,7 +5,6 @@ import {
   createSlice,
   type PayloadAction,
 } from "@reduxjs/toolkit";
-import { logout } from "@/features/auth/state/auth-slice";
 import { personalizationService } from "@/features/personalization/services/personalization-service";
 import type { PersonalizationProfile } from "@/features/personalization/types/personalization";
 import type { RuleCatalog } from "@/features/personalization/types/rule-catalog";
@@ -50,15 +49,9 @@ export const loadRuleCatalog = createAsyncThunk<
   { state: RootState; rejectValue: CatalogErrorPayload }
 >(
   "personalization/loadRuleCatalog",
-  async (_, { getState, rejectWithValue }) => {
-    const token = getState().auth.accessToken;
-    if (!token) {
-      return rejectWithValue({
-        message: "Sign in again to load the rule catalog.",
-      });
-    }
+  async (_, { rejectWithValue }) => {
     try {
-      return await personalizationService.getRuleCatalog(token);
+      return await personalizationService.getRuleCatalog();
     } catch (error) {
       return rejectWithValue(normalizeCatalogError(error));
     }
@@ -89,20 +82,17 @@ const personalizationSlice = createSlice({
       state.savedProfile = null;
       clearStoredProfile();
     },
-  },
-  extraReducers: (builder) => {
-    const handleLogout = (state: PersonalizationState) => {
+    /** Dispatched on sign-out so the next user starts with a clean slate. */
+    resetPersonalization(state) {
       state.savedProfile = null;
       state.catalog = null;
       state.catalogStatus = "idle";
       state.catalogError = null;
       clearStoredProfile();
-    };
-
+    },
+  },
+  extraReducers: (builder) => {
     builder
-      .addCase(logout.pending, handleLogout)
-      .addCase(logout.fulfilled, handleLogout)
-      .addCase(logout.rejected, handleLogout)
       .addCase(loadRuleCatalog.pending, (state) => {
         state.catalogStatus = "loading";
         state.catalogError = null;
@@ -120,7 +110,7 @@ const personalizationSlice = createSlice({
   },
 });
 
-export const { saveProfile, rehydrateProfile, clearProfile } =
+export const { saveProfile, rehydrateProfile, clearProfile, resetPersonalization } =
   personalizationSlice.actions;
 
 export const personalizationReducer = personalizationSlice.reducer;

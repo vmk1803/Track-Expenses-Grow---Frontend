@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError } from "@/lib/api/http-client";
-import { useAppSelector } from "@/lib/store/hooks";
 import { cn } from "@/lib/utils/cn";
 import { incomeService } from "@/features/income/services/income-service";
 import { recurringService } from "@/features/recurring/services/recurring-service";
@@ -331,7 +330,6 @@ function RecurringSection({
 }
 
 export function IncomeScreen() {
-  const accessToken = useAppSelector((state) => state.auth.accessToken);
   const [categories, setCategories] = useState<IncomeCategory[]>([]);
   const [activeIncome, setActiveIncome] = useState<IncomeView | null>(null);
   const [totalIncomeInput, setTotalIncomeInput] = useState("");
@@ -353,17 +351,13 @@ export function IncomeScreen() {
   const [recurringBusy, setRecurringBusy] = useState<string | null>(null);
 
   const loadIncomeData = useCallback(async () => {
-    if (!accessToken) {
-      return;
-    }
-
     setPageError(null);
 
     try {
       const [categoriesResponse, incomeResponse, recurringResponse] = await Promise.all([
-        incomeService.getIncomeCategories(accessToken),
-        incomeService.listIncome(accessToken),
-        recurringService.listRecurring(accessToken),
+        incomeService.getIncomeCategories(),
+        incomeService.listIncome(),
+        recurringService.listRecurring(),
       ]);
 
       const nextCategories = categoriesResponse.categories;
@@ -376,14 +370,9 @@ export function IncomeScreen() {
     } catch (error) {
       setPageError(normalizeApiError(error));
     }
-  }, [accessToken]);
+  }, []);
 
   useEffect(() => {
-    if (!accessToken) {
-      return;
-    }
-
-    const token = accessToken;
     let isMounted = true;
 
     async function run() {
@@ -391,9 +380,9 @@ export function IncomeScreen() {
 
       try {
         const [categoriesResponse, incomeResponse, recurringResponse] = await Promise.all([
-          incomeService.getIncomeCategories(token),
-          incomeService.listIncome(token),
-          recurringService.listRecurring(token),
+          incomeService.getIncomeCategories(),
+          incomeService.listIncome(),
+          recurringService.listRecurring(),
         ]);
 
         if (!isMounted) {
@@ -422,7 +411,7 @@ export function IncomeScreen() {
     return () => {
       isMounted = false;
     };
-  }, [accessToken]);
+  }, []);
 
   const totalIncomeDirty = useMemo(() => {
     if (!activeIncome) {
@@ -513,28 +502,19 @@ export function IncomeScreen() {
     totalIncome: number;
     allocations: IncomeAllocation[];
   }) => {
-    if (!accessToken) {
-      throw new Error("Missing access token.");
-    }
-
     if (!activeIncome) {
-      const response = await incomeService.createIncome(payload, accessToken);
+      const response = await incomeService.createIncome(payload);
       return response.income;
     }
 
     const response = await incomeService.updateIncome(
       activeIncome.id,
-      payload,
-      accessToken
+      payload
     );
     return response.income;
   };
 
   const handleRefresh = async () => {
-    if (!accessToken) {
-      return;
-    }
-
     setIsRefreshing(true);
 
     try {
@@ -695,7 +675,7 @@ export function IncomeScreen() {
   };
 
   const handleDeleteEntry = async (category: IncomeCategoryCode) => {
-    if (!activeIncome || !accessToken) {
+    if (!activeIncome) {
       return;
     }
 
@@ -711,7 +691,7 @@ export function IncomeScreen() {
         }));
 
       if (nextAllocations.length === 0) {
-        await incomeService.deleteIncome(activeIncome.id, accessToken);
+        await incomeService.deleteIncome(activeIncome.id);
         setActiveIncome(null);
         setIsAdding(false);
         setEditingCategory(null);
@@ -751,10 +731,6 @@ export function IncomeScreen() {
   };
 
   const handleSubmitRecurring = async (category: IncomeCategoryCode) => {
-    if (!accessToken) {
-      return;
-    }
-
     const description = recurringDraft.description.trim();
     const amount = parsePositiveAmount(recurringDraft.amount);
 
@@ -772,8 +748,7 @@ export function IncomeScreen() {
 
     try {
       const response = await recurringService.createRecurring(
-        { category, description, amount },
-        accessToken
+        { category, description, amount }
       );
       setRecurringList((current) => [response.recurring, ...current]);
       closeRecurringForm();
@@ -785,10 +760,6 @@ export function IncomeScreen() {
   };
 
   const handleDeleteRecurring = async (recurringId: string) => {
-    if (!accessToken) {
-      return;
-    }
-
     const confirmed = window.confirm(
       "Delete this recurring item? Future months will stop auto-generating and past entries become editable manual expenses."
     );
@@ -800,7 +771,7 @@ export function IncomeScreen() {
     setRecurringError(null);
 
     try {
-      await recurringService.deleteRecurring(recurringId, accessToken);
+      await recurringService.deleteRecurring(recurringId);
       setRecurringList((current) => current.filter((item) => item.id !== recurringId));
     } catch (error) {
       setRecurringError(normalizeApiError(error));

@@ -7,36 +7,31 @@ import type {
 } from "@/features/expenses/types/expense";
 
 export const expenseService = {
-  getExpenseCategories(token: string) {
+  getExpenseCategories() {
     return apiRequest<ExpenseCategoriesResponse>("/expenses/categories", {
       method: "GET",
-      token,
     });
   },
-  listExpenses(token: string) {
+  listExpenses() {
     return apiRequest<ExpenseListResponse>("/expenses", {
       method: "GET",
-      token,
     });
   },
-  createExpense(payload: ExpensePayload, token: string) {
+  createExpense(payload: ExpensePayload) {
     return apiRequest<ExpenseRecordResponse>("/expenses", {
       method: "POST",
       body: payload,
-      token,
     });
   },
-  updateExpense(expenseId: string, payload: ExpensePayload, token: string) {
+  updateExpense(expenseId: string, payload: ExpensePayload) {
     return apiRequest<ExpenseRecordResponse>(`/expenses/${expenseId}`, {
       method: "PUT",
       body: payload,
-      token,
     });
   },
-  deleteExpense(expenseId: string, token: string) {
+  deleteExpense(expenseId: string) {
     return apiRequest<void>(`/expenses/${expenseId}`, {
       method: "DELETE",
-      token,
     });
   },
 };

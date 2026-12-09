@@ -2,10 +2,11 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { usePathname, useRouter } from "next/navigation"
+import { usePathname } from "next/navigation"
+import { signOut, useSession } from "next-auth/react"
 import { ThemeToggle } from "@/components/ui/theme-toggle"
-import { logout } from "@/features/auth/state/auth-slice"
-import { useAppDispatch, useAppSelector } from "@/lib/store/hooks"
+import { resetPersonalization } from "@/features/personalization/state/personalization-slice"
+import { useAppDispatch } from "@/lib/store/hooks"
 import { cn } from "@/lib/utils"
 
 const navItems = [
@@ -16,13 +17,13 @@ const navItems = [
 
 function Header({ className, ...props }: React.ComponentProps<"header">) {
   const dispatch = useAppDispatch()
-  const router = useRouter()
   const pathname = usePathname()
-  const user = useAppSelector((state) => state.auth.user)
+  const { data: session } = useSession()
+  const firstName = session?.user?.name?.split(" ")[0]
 
   const handleLogout = () => {
-    void dispatch(logout())
-    router.replace("/")
+    dispatch(resetPersonalization())
+    void signOut({ redirectTo: "/" })
   }
 
   return (
@@ -44,7 +45,7 @@ function Header({ className, ...props }: React.ComponentProps<"header">) {
               Track Expenses &amp; Grow
             </p>
             <p className="text-xs text-copy-muted">
-              Welcome back{user ? `, ${user.fullName.split(" ")[0]}` : ""}.
+              Welcome back{firstName ? `, ${firstName}` : ""}.
             </p>
           </div>
         </div>

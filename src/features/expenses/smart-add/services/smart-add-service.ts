@@ -6,11 +6,10 @@ import type {
 
 export const smartAddService = {
   /** AI parse of one sentence. Always 200; fields are empty when the AI is unavailable. */
-  parseExpense(body: ParseExpenseRequest, token: string, signal?: AbortSignal) {
+  parseExpense(body: ParseExpenseRequest, signal?: AbortSignal) {
     return apiRequest<ParseExpenseResponse>("/expenses/parse", {
       method: "POST",
       body,
-      token,
       signal,
     });
   },
