@@ -1,0 +1,19 @@
+// Users are created and managed by NextAuth (Google sign-in) through the Prisma adapter.
+// name, email, emailVerified and image are written by the adapter, so they must keep these field names.
+model User {
+  id            String    @id @default(uuid()) @db.Uuid
+  name          String?   @db.VarChar(255)
+  email         String    @unique @db.VarChar(191)
+  emailVerified DateTime? @map("email_verified") @db.Timestamptz(3)
+  image         String?
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  accounts          Account[]
+  sessions          Session[]
+  incomes           Income[]
+  expenses          Expense[]
+  recurringExpenses RecurringExpense[]
+
+  @@map("users")
+}
