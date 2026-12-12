@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils"
 const navItems = [
   { href: "/expenses", label: "Expenses" },
   { href: "/income", label: "Income" },
-  { href: "/assistant", label: "Assistant" },
+  // { href: "/assistant", label: "Assistant" },
 ]
 
 function Header({ className, ...props }: React.ComponentProps<"header">) {
