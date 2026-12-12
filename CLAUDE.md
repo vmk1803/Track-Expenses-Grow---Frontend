@@ -20,7 +20,7 @@ npx prisma migrate deploy         # apply migrations to DATABASE_URL
 npx prisma migrate status         # check the database matches prisma/migrations
 ```
 
-- **Prisma client:** `src/generated/prisma` is gitignored and there is no `postinstall` hook. Run `npx prisma generate` after a fresh clone and after any schema change, or imports from `@/generated/prisma/client` fail.
+- **Prisma client:** `src/generated/prisma` is gitignored and there is no `postinstall` hook. `npm run build` runs `prisma generate` first (Vercel needs this). For `npm run dev`, run `npx prisma generate` yourself after a fresh clone and after any schema change, or imports from `@/generated/prisma/client` fail.
 - **Schema changes:** edit the files in `prisma/schema/` (Prisma merges the folder; `schema.prisma` holds the generator and datasource). `prisma migrate dev --name <name>` creates and applies a migration but needs an interactive terminal. In a non-interactive shell, write the SQL with `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema --script --output prisma/migrations/<timestamp>_<name>/migration.sql`, then run `npx prisma migrate deploy`.
 - **Environment** (`.env`, server-only): `DATABASE_URL`, `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`; optionally `GROQ_API_KEY`, `GROQ_API_URL`, `GROQ_API_MODEL`.
 - **Port:** any port works. Google sign-in needs `http://localhost:<port>/api/auth/callback/google` registered in Google Cloud Console for that port.
