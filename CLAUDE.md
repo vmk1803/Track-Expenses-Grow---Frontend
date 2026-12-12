@@ -85,7 +85,7 @@ npx prisma migrate status         # check the database matches prisma/migrations
 
 ### State
 
-There is no global state library. Auth state lives in NextAuth (`useSession()`). Feature screens keep their own state in React (`useState`).
+Auth state lives in NextAuth (`useSession()`). Feature screens keep their own state in React (`useState`). Shared client state uses Zustand, with one store file per feature in `src/store/` (e.g. `src/store/assistant.ts` keeps the assistant chat messages so they survive leaving the page).
 
 ## Feature notes
 

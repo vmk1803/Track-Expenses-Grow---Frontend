@@ -4,6 +4,7 @@ import { withAuth } from "@/lib/http/handler";
 import { buildAssistantSystemPrompt } from "@/lib/prompts/assistant.prompt";
 import { createDeleteExpenseTool } from "@/lib/tools/delete-expense.tool";
 import { createGetExpensesTool } from "@/lib/tools/get-expenses.tool";
+import { createGetIncomeCategoriesTool } from "@/lib/tools/get-income-categories.tool";
 import { createSaveExpenseTool } from "@/lib/tools/save-expense.tool";
 
 export const POST = withAuth(async (request) => {
@@ -17,6 +18,7 @@ export const POST = withAuth(async (request) => {
       getExpenses: createGetExpensesTool(request),
       saveExpense: createSaveExpenseTool(request),
       deleteExpense: createDeleteExpenseTool(request),
+      getIncomeCategories: createGetIncomeCategoriesTool(request),
     },
     stopWhen: stepCountIs(5)
   });

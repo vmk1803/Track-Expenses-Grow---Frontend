@@ -7,7 +7,9 @@ import {
   lastAssistantMessageIsCompleteWithApprovalResponses,
   type UIMessage,
 } from "ai";
+import { AssistantMarkdown } from "@/features/assistant/components/assistant-markdown";
 import { assistantChatTransport } from "@/features/assistant/services/assistant-service";
+import { useAssistantStore } from "@/store/assistant";
 
 function AssistantAvatar() {
   return (
@@ -25,10 +27,15 @@ export function AssistantScreen() {
   const [inputText, setInputText] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const { messages, sendMessage, regenerate, addToolApprovalResponse, status, error } = useChat({
+    messages: useAssistantStore.getState().messages,
     transport: assistantChatTransport,
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
   });
   const isBusy = status === "submitted" || status === "streaming";
+
+  useEffect(() => {
+    useAssistantStore.getState().updateMessages(messages);
+  }, [messages]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -82,8 +89,8 @@ export function AssistantScreen() {
                   <AssistantAvatar />
                   <div className="flex max-w-[80%] flex-col gap-3">
                     {readMessageText(message) ? (
-                      <div className="whitespace-pre-wrap rounded-2xl rounded-tl-md border border-border bg-background px-4 py-3 text-sm leading-6 text-foreground">
-                        {readMessageText(message)}
+                      <div className="rounded-2xl rounded-tl-md border border-border bg-background px-4 py-3 text-sm leading-6 text-foreground">
+                        <AssistantMarkdown text={readMessageText(message)} />
                       </div>
                     ) : null}
 

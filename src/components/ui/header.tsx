@@ -69,7 +69,7 @@ function Header({ className, ...props }: React.ComponentProps<"header">) {
                 className={cn(
                   "inline-flex min-w-28 shrink-0 items-center justify-center rounded-full border px-4 py-2.5 text-sm font-medium transition",
                   isActive
-                    ? "border-brand-strong bg-brand-strong text-white shadow-[0_14px_32px_rgba(13,93,77,0.28)]"
+                    ? "active border-brand-strong bg-brand-strong text-white shadow-[0_14px_32px_rgba(13,93,77,0.28)]"
                     : "border-border bg-surface text-copy-muted hover:border-brand/40 hover:text-brand"
                 )}
               >
