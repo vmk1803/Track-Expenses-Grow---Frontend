@@ -5,24 +5,20 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { signOut, useSession } from "next-auth/react"
 import { ThemeToggle } from "@/components/ui/theme-toggle"
-import { resetPersonalization } from "@/features/personalization/state/personalization-slice"
-import { useAppDispatch } from "@/lib/store/hooks"
 import { cn } from "@/lib/utils"
 
 const navItems = [
   { href: "/expenses", label: "Expenses" },
   { href: "/income", label: "Income" },
-  { href: "/personalization", label: "Personalization" },
+  { href: "/assistant", label: "Assistant" },
 ]
 
 function Header({ className, ...props }: React.ComponentProps<"header">) {
-  const dispatch = useAppDispatch()
   const pathname = usePathname()
   const { data: session } = useSession()
   const firstName = session?.user?.name?.split(" ")[0]
 
   const handleLogout = () => {
-    dispatch(resetPersonalization())
     void signOut({ redirectTo: "/" })
   }
 

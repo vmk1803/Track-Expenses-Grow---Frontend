@@ -4,20 +4,26 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Frontend for **Track Expenses & Grow**, a personal-finance app. Next.js 16 (App Router, Webpack), React 19, TypeScript, Redux Toolkit, Tailwind CSS v4 + shadcn/ui, Zod. The backend is a separate Express API in the sibling folder `../Track Expenses & Grow`, consumed via `NEXT_PUBLIC_API_BASE_URL`.
+**Track Expenses & Grow**, a personal-finance app: the web UI and its API in one Next.js app. Next.js 16 (App Router, Webpack), React 19, TypeScript, Tailwind CSS v4 + shadcn/ui, Zod, Prisma 7 on Postgres, NextAuth v5 with Google sign-in.
 
-`AGENTS.md` is the long-form module-by-module manual. **Its session/token sections are outdated.** Auth is now NextAuth (see below). Trust this file and the code for auth.
+The API used to be a separate Express + MySQL repo (`../Track Expenses & Grow`). It has been moved into `src/app/api` and the frontend no longer calls it. `../api-to-nextjs-migration-plan.md` records how and what's left.
 
 ## Commands
 
 ```bash
-npm run dev -- -p 3002   # next dev --webpack; port 3002 is required (see below)
-npm run build            # next build --webpack
-npm run lint             # eslint .
-npx tsc --noEmit -p .    # type-check
+npm run dev -- -p 3002            # next dev --webpack; any free port works
+npm run build                     # next build --webpack
+npm run lint                      # eslint .
+npx tsc --noEmit -p .             # type-check
+npx prisma generate               # regenerate the client into src/generated/prisma (gitignored)
+npx prisma migrate deploy         # apply migrations to DATABASE_URL
+npx prisma migrate status         # check the database matches prisma/migrations
 ```
 
-- **Port 3002:** the backend's CORS origin is hard-coded to `http://localhost:3002` with `credentials: true`. Served from any other port, the refresh cookie and every API call fail.
+- **Prisma client:** `src/generated/prisma` is gitignored and there is no `postinstall` hook. Run `npx prisma generate` after a fresh clone and after any schema change, or imports from `@/generated/prisma/client` fail.
+- **Schema changes:** edit the files in `prisma/schema/` (Prisma merges the folder; `schema.prisma` holds the generator and datasource). `prisma migrate dev --name <name>` creates and applies a migration but needs an interactive terminal. In a non-interactive shell, write the SQL with `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema --script --output prisma/migrations/<timestamp>_<name>/migration.sql`, then run `npx prisma migrate deploy`.
+- **Environment** (`.env`, server-only): `DATABASE_URL`, `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`; optionally `GROQ_API_KEY`, `GROQ_API_URL`, `GROQ_API_MODEL`.
+- **Port:** any port works. Google sign-in needs `http://localhost:<port>/api/auth/callback/google` registered in Google Cloud Console for that port.
 - **Tests:** there is no test runner. Don't claim test coverage exists.
 - **Webpack:** keep the `--webpack` flag (not Turbopack) when editing scripts.
 - **Path alias:** `@/*` → `./src/*`.
@@ -26,19 +32,22 @@ npx tsc --noEmit -p .    # type-check
 
 ### Layers (enforce strictly)
 
-- **`src/app/`:** routes only. Read params, compose layout, mount a feature component. No business logic, no `fetch()`.
-- **`src/features/<name>/`:** domain code in `components/`, `services/`, `types/`, `schemas/`, and optionally `state/` and `utils/`. `auth` and `income` are the reference shapes.
+- **`src/app/`:** pages and API routes only. Pages read params, compose layout and mount a feature component. API routes (`src/app/api`) are thin controllers. No business logic and no `fetch()` in either.
+- **`src/features/<name>/`:** client-side domain code in `components/`, `services/`, `types/`, `schemas/`, and optionally `state/` and `utils/`. `income` and `expenses` are the reference shapes.
 - **`src/components/`:** cross-feature chrome and primitives. Contents:
   - `ui/`: shadcn-style primitives, plus `header.tsx` (the app header) and `theme-toggle.tsx`
   - `layout/`: `protected-route.tsx`, `page-container.tsx`
   - `providers/`
-- **`src/lib/`:** `api/` (http client + auth bridge), `store/`, `utils/`. Feature-specific helpers don't belong here.
-- **`src/config/env.ts`:** Zod-validated env. Any new `NEXT_PUBLIC_*` var must be added here and in `.env.example`.
+- **`src/lib/`:**
+  - client: `api/` (the http client), `utils/`
+  - server: `auth/`, `db/`, `http/`, `services/`, `repository/`, `types/`, `schemas/`, `prompts/`, `tools/` (AI SDK tools for the assistant) (see [API layer](#api-layer))
+  - Feature-specific client helpers don't belong here.
+- **`src/config/env.ts`:** Zod-validated public env (currently only `NEXT_PUBLIC_APP_NAME`). Any new `NEXT_PUBLIC_*` var must be added here and in `.env.example`. Server-only variables are read with `process.env` where they're used.
 
 ### Routing
 
 - **Public entry:** `src/app/page.tsx` renders `AuthScreen` and honours `?next=` (it must start with `/`). The default post-login target is `/expenses`. A visitor who is already signed in is redirected straight to `next`.
-- **Protected routes:** everything under the `src/app/(app)/` route group: `/expenses`, `/income`, `/personalization`, `/personalization/grow`.
+- **Protected routes:** everything under the `src/app/(app)/` route group: `/expenses`, `/income`, `/assistant` (AI chat: `useChat` from `@ai-sdk/react` talks to `POST /api/ai` through the transport in `features/assistant/services/assistant-service.ts`).
   - `(app)/layout.tsx` wraps them in `ProtectedRoute` only, so new pages there inherit auth automatically.
   - Each page renders its own chrome: `<Header />` (`components/ui/header.tsx`, sticky, holds the nav items) followed by `<PageContainer>` around the feature screen. **New pages must do the same.** When adding a top-level section, also add it to `navItems` in `header.tsx`.
 - **`ProtectedRoute` states:** these follow `useSession()`. `loading` shows a loader, `unauthenticated` redirects to `/?next=<path>`, `authenticated` renders the page. Keep this contract.
@@ -49,17 +58,16 @@ npx tsc --noEmit -p .    # type-check
 - **Provider:** Google only. There is no email/password login or signup.
 - **Storage:** the Prisma adapter stores users and their linked Google accounts in Postgres. The session is a JWT in an HttpOnly cookie that NextAuth sets; `session.user.id` is the database user id.
 - **Sign-in:** the login screen's `GoogleSignInButton` posts to the `signInWithGoogle` server action (`src/lib/auth/actions.ts`).
-- **Sign-out:** `Header` dispatches `resetPersonalization()` and then calls `signOut()` from `next-auth/react`.
+- **Sign-out:** `Header` calls `signOut()` from `next-auth/react`.
 - **Reading the session:**
   - client components use `useSession()`; `AppProviders` mounts `SessionProvider`
   - server code uses `await auth()`
 - **No tokens on the client:** feature services take no token. The session cookie goes with each request (`credentials: "include"`), so server code must check it with `auth()`.
-- **Bootstrap:** `ProfileBootstrapper` (mounted by `AppProviders`) loads the personalization profile from localStorage once on the client.
 
 ### API layer
 
 - **Base URL:** all HTTP goes through `apiRequest()` in `src/lib/api/http-client.ts`, which calls this app's own `/api` (same origin). Paths are written without `/api` (`/income`, `/expenses`).
-- **Server side (the API, migrated from the old Express repo):**
+- **Server side (the API):**
   - `src/app/api/<resource>/route.ts`: thin controllers wrapped in `withAuth` (`src/lib/http/handler.ts`). It reads the NextAuth session, returns 401 without one, and maps `ZodError`/`HttpError` to the `{ code?, message, issues? }` shape.
   - `src/lib/services/`: business logic, plus the Groq client
   - `src/lib/repository/`: Prisma queries
@@ -69,25 +77,24 @@ npx tsc --noEmit -p .    # type-check
     - recurring: `/recurring`, `/recurring/:recurringId`
     - expenses: `/expenses`, `/expenses/categories`, `/expenses/:expenseId`
     - Smart Add: `/expenses/parse`
-    - personalization: `/personalization/rule-catalog`
+    - AI chat: `POST /ai` streams a Groq reply with the AI SDK (`streamText`); the system prompt is in `src/lib/prompts/assistant.prompt.ts`
   - **Recurring expenses:** there is no cron. `expenseService.listExpenses` calls `generateRecurringExpensesForMonth` (`lib/services/recurring-expense-generator.ts`) for the signed-in user before listing. The unique key on (`recurringId`, `spentDate`) keeps it to one row per template per month, even when requests race.
   - **Smart Add AI:** needs `GROQ_API_KEY` in `.env`. `GROQ_API_URL` and `GROQ_API_MODEL` are optional. Without the key, `/expenses/parse` returns 200 with empty fields and only the browser's rule parser fills the card.
-- **Errors:** non-2xx responses become `ApiError { status, message, fieldErrors }`. `fieldErrors` is built from the backend's Zod `issues[]` as a `path → message` map. `ApiError` currently drops the backend's machine-readable `code` field. Add it there if a UI needs to branch on it rather than on status.
+- **Errors:** non-2xx responses become `ApiError { status, message, fieldErrors }`. `fieldErrors` is built from the server's Zod `issues[]` as a `path → message` map. `ApiError` currently drops the server's machine-readable `code` field. Add it there if a UI needs to branch on it rather than on status.
 - **No direct `fetch()`:** never call `fetch()` from a component. Each feature has one `services/<feature>-service.ts` wrapping `apiRequest`.
 
 ### State
 
-Redux has one slice: `personalization` (`src/lib/store/store.ts`). Auth state lives in NextAuth, not Redux. Always use the typed `useAppDispatch` / `useAppSelector` / `useAppStore` from `src/lib/store/hooks.ts`.
+There is no global state library. Auth state lives in NextAuth (`useSession()`). Feature screens keep their own state in React (`useState`).
 
 ## Feature notes
 
-- **Income:** `GET /income` returns a list, but the UI treats `incomes[0]` as the single editable plan. Every add/edit/delete sends the **whole plan** via `PUT /income/:incomeId`. Row edits are UI-only until save. Don't move to per-row endpoints without a backend change. Client-side checks block: an invalid total or entry amount, duplicate categories, and allocations above the total. Recurring monthly items (`features/recurring`, `/recurring` API) are managed from the income screen.
-- **Expenses → Smart Add** (`features/expenses/smart-add/`): one sentence, typed or spoken (Chrome Web Speech API in `voice/`), goes through two parsers. The rule-based parser runs in the browser (`parser/`), and the backend parses with AI (`POST /expenses/parse`, which always returns 200 with empty fields when AI is off). `utils/merge-parsed.ts` merges the two field by field: the AI value wins when it is at least as confident, and AI categories outside the active income plan are ignored. Nothing is saved until the user confirms the review card. Design doc: `../docs/smart-add-expenses.md`.
-- **Personalization:** the profile (inputs, recommendation, allocations) is stored **only in localStorage** under `track-expenses-grow.personalizationProfile.v2`, through `utils/personalization-storage.ts`. There is no backend persistence. The budget-rule catalog comes from `GET /personalization/rule-catalog`.
+- **Income:** `GET /income` returns a list, but the UI treats `incomes[0]` as the single editable plan. Every add/edit/delete sends the **whole plan** via `PUT /income/:incomeId`. Row edits are UI-only until save. Don't move to per-row endpoints without changing the server too. Client-side checks block: an invalid total or entry amount, duplicate categories, and allocations above the total. Recurring monthly items (`features/recurring`, `/recurring` API) are managed from the income screen.
+- **Expenses → Smart Add** (`features/expenses/smart-add/`): one sentence, typed or spoken (Chrome Web Speech API in `voice/`), goes through two parsers. The rule-based parser runs in the browser (`parser/`), and the server parses with AI (`POST /expenses/parse`, which always returns 200 with empty fields when AI is off). `utils/merge-parsed.ts` merges the two field by field: the AI value wins when it is at least as confident, and AI categories outside the active income plan are ignored. Nothing is saved until the user confirms the review card. Design doc: `../docs/smart-add-expenses.md`.
 
 ## Validation
 
-Use Zod for stable, field-oriented schemas (e.g. `features/auth/schemas/auth-schemas.ts`). Use plain runtime helpers for view-specific rules, such as the income allocation checks.
+Use Zod for stable, field-oriented schemas. Server request schemas live in `src/lib/schemas/` (e.g. `income-schemas.ts`). Use plain runtime helpers for view-specific rules, such as the income allocation checks.
 
 ## Styling and theme
 

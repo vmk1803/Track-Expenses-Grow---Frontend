@@ -1,13 +1,13 @@
 import { Header } from "@/components/ui/header";
 import { PageContainer } from "@/components/layout/page-container";
-import { PersonalizationLanding } from "@/features/personalization/components/personalization-landing";
+import { AssistantScreen } from "@/features/assistant/components/assistant-screen";
 
-export default function PersonalizationPage() {
+export default function AssistantPage() {
   return (
     <>
       <Header />
       <PageContainer>
-        <PersonalizationLanding />
+        <AssistantScreen />
       </PageContainer>
     </>
   );

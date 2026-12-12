@@ -46,8 +46,6 @@ This means the app already has the core application shell and one real feature m
 ├── src/
 │   ├── app/
 │   │   ├── (app)/
-│   │   │   ├── personalization/page.tsx
-│   │   │   ├── personalization/grow/page.tsx
 │   │   │   ├── expenses/page.tsx
 │   │   │   ├── income/page.tsx
 │   │   │   └── layout.tsx
@@ -77,8 +75,6 @@ This means the app already has the core application shell and one real feature m
 │   │       └── types/income.ts
 │   └── lib/
 │       ├── api/http-client.ts
-│       ├── store/hooks.ts
-│       ├── store/store.ts
 │       └── utils/
 │           ├── auth-storage.ts
 │           └── cn.ts
@@ -132,8 +128,6 @@ Current protected routes (there is no `/dashboard` segment):
 
 - `/expenses`
 - `/income`
-- `/personalization`
-- `/personalization/grow`
 
 At the moment:
 
