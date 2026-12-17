@@ -9,9 +9,10 @@ jest.mock("next/navigation", () => ({
   usePathname: () => mockUsePathname(),
 }));
 
+const mockSignOut = jest.fn();
 jest.mock("next-auth/react", () => ({
-  useSession: () => ({ data: null }),
-  signOut: jest.fn(),
+  useSession: () => ({ data: { user: { name: "Test User" } } }),
+  signOut: mockSignOut,
 }));
 
 describe("Header theme toggle", () => {
@@ -63,4 +64,14 @@ describe("Header nav links", () => {
 
     expect(assistantLink.classList).toContain("active");
   });
+
+  test("signout button calls signOut when clicked", async () => {
+    const user = userEvent.setup();
+    render(<Header />);
+    const signOutButton = screen.getByRole("button", { name: "Logout" });
+
+    await user.click(signOutButton);
+
+    expect(mockSignOut).toHaveBeenCalledWith({ redirectTo: "/" });
+  })
 });
