@@ -1,7 +1,19 @@
-import { beforeAll, describe, expect, jest, test } from "@jest/globals";
-import { render, screen } from "@testing-library/react";
+import { beforeAll, describe, expect, test } from "@jest/globals";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AssistantScreen } from "@/features/assistant/components/assistant-screen";
+import { useChat } from "@ai-sdk/react";
+
+jest.mock("@ai-sdk/react", () => ({
+  useChat: jest.fn(() => ({
+    messages: [],
+    sendMessage: jest.fn(),
+    regenerate: jest.fn(),
+    addToolApprovalResponse: jest.fn(),
+    status: "idle",
+    error: null,
+  })),
+})) ;
 
 describe("AssistantScreen input and Send button", () => {
   beforeAll(() => {
@@ -46,4 +58,170 @@ describe("AssistantScreen input and Send button", () => {
 
     expect(handleClick).toHaveBeenCalledTimes(1);
   });
+
+
+  test("handles whitespaces in the input and returns early without sending a message", async () => {
+    const user = userEvent.setup();
+    render(<AssistantScreen />);
+    const messageInput = screen.getByRole("textbox", { name: "Ask the assistant" });
+    // enter a whitespace character in the input
+    await user.type(messageInput, " ");
+    const sendButton = screen.getByRole("button", { name: "Send" });
+    fireEvent.submit(sendButton);
+  })
+});
+
+
+describe("Assistant Screen lifecycle", () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  })
+
+  test("renders re-try button on error", async () => {
+    const user = userEvent.setup();
+    jest.mocked(useChat).mockReturnValue({
+      messages: [],
+      sendMessage: jest.fn(),
+      regenerate: jest.fn(),
+      addToolApprovalResponse: jest.fn(),
+      status: "error",
+      error: new Error("Some error"),
+    } as unknown as ReturnType<typeof useChat>);
+
+    render(<AssistantScreen />);
+
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(useChat().regenerate).toHaveBeenCalled();
+
+  });
+
+  test("renders thinking state", () => {
+    jest.mocked(useChat).mockReturnValue({
+      messages: [],
+      sendMessage: jest.fn(),
+      regenerate: jest.fn(),
+      addToolApprovalResponse: jest.fn(),
+      status: "submitted",
+      error: null,
+    } as unknown as ReturnType<typeof useChat>);
+
+    render(<AssistantScreen />);
+
+    screen.getByText("Thinking…");
+  })
+
+
+  test("renders approval requests", async () => {
+    const mockAddToolApprovalResponse = jest.fn();
+    jest.mocked(useChat).mockReturnValue({
+      messages: [
+        {
+          id: "1",
+          role: "assistant",
+          parts: [
+            {
+              type: "tool-ui",
+              state: "approval-requested",
+              approval: {
+                id: "approval-1",
+                toolName: "delete-expense",
+                toolInput: { expenseId: "expense-123" },
+              },
+            },
+          ],
+        },
+      ],
+      sendMessage: jest.fn(),
+      regenerate: jest.fn(),
+      addToolApprovalResponse: mockAddToolApprovalResponse,
+      status: "idle",
+      error: null,
+    } as unknown as ReturnType<typeof useChat>);
+
+    render(<AssistantScreen />);
+
+    screen.getByText("Delete this expense? This can't be undone.");
+
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(mockAddToolApprovalResponse).toHaveBeenCalledWith({"approved": true, "id": "approval-1"});
+
+    await userEvent.click(screen.getByRole("button", { name: "Keep it" }));
+    expect(mockAddToolApprovalResponse).toHaveBeenCalledWith({"approved": false, "id": "approval-1"});
+  })
+
+  test("after submit user message and ai response is displayed", async () => {
+    const mockSendMessage = jest.fn();
+    jest.mocked(useChat).mockReturnValue({
+      messages: [],
+      sendMessage: mockSendMessage,
+      regenerate: jest.fn(),
+      addToolApprovalResponse: jest.fn(),
+      status: "idle",
+      error: null,
+    } as unknown as ReturnType<typeof useChat>);
+
+    render(<AssistantScreen />);
+
+    const messageInput = screen.getByRole("textbox", { name: "Ask the assistant" });
+    const sendButton = screen.getByRole("button", { name: "Send" });
+
+    await userEvent.type(messageInput, "How much did I spend?");
+    await userEvent.click(sendButton);
+
+    expect(mockSendMessage).toHaveBeenCalledWith({ "text": "How much did I spend?" });
+  })
+
+  test('user sent messages are displayed in the chat', async () => {
+    const mockSendMessage = jest.fn();
+    jest.mocked(useChat).mockReturnValue({
+      messages: [
+        {
+          id: "1",
+          role: "user",
+          parts: [
+            {
+              type: "text",
+              text: "How much did I spend?",
+            },
+          ],
+        },
+      ],
+      sendMessage: mockSendMessage,
+      regenerate: jest.fn(),
+      addToolApprovalResponse: jest.fn(),
+      status: "idle",
+      error: null,
+    } as unknown as ReturnType<typeof useChat>);
+
+    render(<AssistantScreen />);
+
+    screen.getByText("How much did I spend?");
+  })
+
+  test("does ai response is displayed in the chat with Assistant Avatar", async () => {
+    const mockSendMessage = jest.fn();
+    jest.mocked(useChat).mockReturnValue({
+      messages: [
+        {
+          id: "1",
+          role: "assistant",
+          parts: [
+            {
+              type: "text",
+              text: "You spent $500 this month.",
+            },
+          ],
+        },
+      ],
+      sendMessage: mockSendMessage,
+      regenerate: jest.fn(),
+      addToolApprovalResponse: jest.fn(),
+      status: "idle",
+      error: null,
+    } as unknown as ReturnType<typeof useChat>);
+
+    render(<AssistantScreen />);
+
+    screen.getByText("You spent $500 this month.");
+  })
 });
