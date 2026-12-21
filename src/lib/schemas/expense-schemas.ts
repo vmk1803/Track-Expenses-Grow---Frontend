@@ -25,6 +25,17 @@ export const createExpensePayloadSchema = expensePayloadSchema
     }
   );
 
+// Unknown query params are stripped, so adding filters later won't break older callers.
+export const expenseListQuerySchema = z
+  .object({
+    from: z.iso.date().optional(),
+    to: z.iso.date().optional()
+  })
+  .refine((query) => !query.from || !query.to || query.from <= query.to, {
+    message: "from must be on or before to.",
+    path: ["from"]
+  });
+
 export const expenseIdParamSchema = z.object({
   expenseId: z.uuid()
 });

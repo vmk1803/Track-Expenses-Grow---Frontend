@@ -8,9 +8,21 @@ import {
   generateRecurringExpensesForMonth
 } from "@/lib/services/recurring-expense-generator";
 import { incomeCategories } from "@/lib/types/income";
-import type { ExpenseInputSource, ExpenseRecord, ExpenseView } from "@/lib/types/expense";
+import type {
+  ExpenseInputSource,
+  ExpenseListFilters,
+  ExpenseRecord,
+  ExpenseView
+} from "@/lib/types/expense";
 
 const expenseCategoryMap = new Map(incomeCategories.map((category) => [category.code, category.name]));
+
+/** First and last day of a month (1–12) as YYYY-MM-DD. */
+function monthRange(year: number, month: number): { from: string; to: string } {
+  const monthPart = String(month).padStart(2, "0");
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return { from: `${year}-${monthPart}-01`, to: `${year}-${monthPart}-${String(lastDay).padStart(2, "0")}` };
+}
 
 export class ExpenseService {
   constructor(private readonly expenseStore: ExpenseRepository) {}
@@ -47,13 +59,16 @@ export class ExpenseService {
     return this.toExpenseView(expense);
   }
 
-  async listExpenses(userId: string): Promise<ExpenseView[]> {
+  /** Without from or to, lists the current month. */
+  async listExpenses(userId: string, filters: ExpenseListFilters = {}): Promise<ExpenseView[]> {
     // Replaces the Express monthly cron: make sure this month's recurring
     // expenses exist before listing. Safe to repeat (one per template per month).
     const { year, month } = currentYearMonth();
     await generateRecurringExpensesForMonth(year, month, userId);
 
-    const expenses = await this.expenseStore.listByUserId(userId);
+    const effectiveFilters =
+      filters.from || filters.to ? filters : { ...filters, ...monthRange(year, month) };
+    const expenses = await this.expenseStore.listByUserId(userId, effectiveFilters);
     return expenses.map((expense) => this.toExpenseView(expense));
   }
 

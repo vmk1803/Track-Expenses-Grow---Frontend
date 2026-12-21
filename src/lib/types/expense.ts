@@ -31,6 +31,12 @@ export type CreateExpenseInput = {
   updatedAt: string;
 };
 
+/** Filters for listing expenses. Dates are YYYY-MM-DD and inclusive. */
+export type ExpenseListFilters = {
+  from?: string;
+  to?: string;
+};
+
 export type ExpenseView = ExpenseRecord & {
   categoryName: string;
 };

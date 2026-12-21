@@ -24,7 +24,7 @@ npx prisma migrate status         # check the database matches prisma/migrations
 - **Schema changes:** edit the files in `prisma/schema/` (Prisma merges the folder; `schema.prisma` holds the generator and datasource). `prisma migrate dev --name <name>` creates and applies a migration but needs an interactive terminal. In a non-interactive shell, write the SQL with `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema --script --output prisma/migrations/<timestamp>_<name>/migration.sql`, then run `npx prisma migrate deploy`.
 - **Environment** (`.env`, server-only): `DATABASE_URL`, `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`; optionally `GROQ_API_KEY`, `GROQ_API_URL`, `GROQ_API_MODEL`.
 - **Port:** any port works. Google sign-in needs `http://localhost:<port>/api/auth/callback/google` registered in Google Cloud Console for that port.
-- **Tests:** there is no test runner. Don't claim test coverage exists.
+- **Tests:** `npm test` runs Jest (jsdom, Testing Library) on the `*.test.tsx` files beside the code; config in `jest.config.mjs`. A package that ships only as ES modules fails to load with "Must use import to load ES Module" until it is added to `ESM_PACKAGES` there. `npm run test:a11y` runs the Vitest accessibility tests.
 - **Webpack:** keep the `--webpack` flag (not Turbopack) when editing scripts.
 - **Path alias:** `@/*` → `./src/*`.
 
@@ -49,7 +49,7 @@ npx prisma migrate status         # check the database matches prisma/migrations
 - **Public entry:** `src/app/page.tsx` renders `AuthScreen` and honours `?next=` (it must start with `/`). The default post-login target is `/expenses`. A visitor who is already signed in is redirected straight to `next`.
 - **Protected routes:** everything under the `src/app/(app)/` route group: `/expenses`, `/income`, `/assistant` (AI chat: `useChat` from `@ai-sdk/react` talks to `POST /api/ai` through the transport in `features/assistant/services/assistant-service.ts`).
   - `(app)/layout.tsx` wraps them in `ProtectedRoute` only, so new pages there inherit auth automatically.
-  - Each page renders its own chrome: `<Header />` (`components/ui/header.tsx`, sticky, holds the nav items) followed by `<PageContainer>` around the feature screen. **New pages must do the same.** When adding a top-level section, also add it to `navItems` in `header.tsx`.
+  - Each page renders its own chrome: `<Header />` (`components/ui/header.tsx`, sticky, holds the nav items) followed by `<PageContainer>` around the feature screen. **New pages must do the same.** The exception is `/assistant`: its route `layout.tsx` fills the window height with `<Header />` on top and the chat sidebar beside the page below it, and its page renders only the chat, without `PageContainer`, so only the message list scrolls. When adding a top-level section, also add it to `navItems` in `header.tsx`.
 - **`ProtectedRoute` states:** these follow `useSession()`. `loading` shows a loader, `unauthenticated` redirects to `/?next=<path>`, `authenticated` renders the page. Keep this contract.
 
 ### Auth and session (NextAuth v5)
@@ -75,9 +75,9 @@ npx prisma migrate status         # check the database matches prisma/migrations
   - Endpoints:
     - income: `/income`, `/income/categories`, `/income/:incomeId`
     - recurring: `/recurring`, `/recurring/:recurringId`
-    - expenses: `/expenses`, `/expenses/categories`, `/expenses/:expenseId`
+    - expenses: `/expenses` (`GET` takes optional `from` and `to`, YYYY-MM-DD and inclusive on `spentDate`, validated by `expenseListQuerySchema`; with neither it returns the current month), `/expenses/categories`, `/expenses/:expenseId`
     - Smart Add: `/expenses/parse`
-    - AI chat: `POST /ai` streams a Groq reply with the AI SDK (`streamText`); the system prompt is in `src/lib/prompts/assistant.prompt.ts`
+    - AI chat: `POST /ai` streams a Groq reply with the AI SDK (`streamText`); the system prompt is in `src/lib/prompts/assistant.prompt.ts`. Only the last 10 messages go to the model, with tool calls and results removed from all but the newest (`buildModelHistory` in `src/lib/services/assistant-history.ts`), to stay under Groq's free-tier input-token limit
   - **Recurring expenses:** there is no cron. `expenseService.listExpenses` calls `generateRecurringExpensesForMonth` (`lib/services/recurring-expense-generator.ts`) for the signed-in user before listing. The unique key on (`recurringId`, `spentDate`) keeps it to one row per template per month, even when requests race.
   - **Smart Add AI:** needs `GROQ_API_KEY` in `.env`. `GROQ_API_URL` and `GROQ_API_MODEL` are optional. Without the key, `/expenses/parse` returns 200 with empty fields and only the browser's rule parser fills the card.
 - **Errors:** non-2xx responses become `ApiError { status, message, fieldErrors }`. `fieldErrors` is built from the server's Zod `issues[]` as a `path → message` map. `ApiError` currently drops the server's machine-readable `code` field. Add it there if a UI needs to branch on it rather than on status.
@@ -85,7 +85,7 @@ npx prisma migrate status         # check the database matches prisma/migrations
 
 ### State
 
-Auth state lives in NextAuth (`useSession()`). Feature screens keep their own state in React (`useState`). Shared client state uses Zustand, with one store file per feature in `src/store/` (e.g. `src/store/assistant.ts` keeps the assistant chat messages so they survive leaving the page).
+Auth state lives in NextAuth (`useSession()`). Feature screens keep their own state in React (`useState`). Shared client state uses Zustand, with one store file per feature in `src/store/` (e.g. `src/store/assistant.ts` keeps the assistant's chats, their messages and names, and the active chat, in memory only, so they survive leaving the page but not a reload). Stores are wrapped in Zustand's `devtools` middleware, enabled outside production, so the Redux DevTools browser extension shows their state; give each store a `name` and pass an action name as the third argument to `set`.
 
 ## Feature notes
 
@@ -107,3 +107,7 @@ Use Zod for stable, field-oriented schemas. Server request schemas live in `src/
   - `@/lib/utils` re-exports the `cn` package (clsx + tailwind-merge). shadcn components in `components/ui` use it.
   - `@/lib/utils/cn` is a plain falsy-filter join that older feature code uses.
 - **New shadcn components:** add them with the shadcn CLI (`components.json`, style `radix-nova`, aliases under `@/components/ui`). Older interactive pieces use `@headlessui/react`.
+
+## Collaboration
+
+- **Comments:** write a comment only when a developer needs information the code itself doesn't give, such as why something is done, a browser quirk, or a constraint from elsewhere. Don't restate what the code already says.

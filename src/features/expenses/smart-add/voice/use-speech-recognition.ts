@@ -7,10 +7,13 @@ export type SpeechStatus = "idle" | "listening" | "error";
 type UseSpeechRecognitionOptions = {
   /** Called with each final, trimmed phrase (one per pause). Never called with empty text. */
   onResult: (phrase: string) => void;
+  /** Called once listening has fully ended, after the last phrase was delivered. */
+  onEnd?: () => void;
+  /** Listening ends after this long with no speech. Defaults to 2 minutes. */
+  silenceTimeoutMs?: number;
 };
 
-/** Listening ends after this long with no speech. */
-const SILENCE_TIMEOUT_MS = 2 * 60 * 1000;
+const DEFAULT_SILENCE_TIMEOUT_MS = 2 * 60 * 1000;
 
 /** Errors that mean listening can't continue; anything else is restarted. */
 const FATAL_ERRORS = new Set(["not-allowed", "service-not-allowed", "audio-capture", "network"]);
@@ -27,21 +30,28 @@ const getServerSupportSnapshot = () => false;
 /**
  * Wraps the browser's SpeechRecognition (webkitSpeechRecognition in Chrome)
  * for dictation: keeps listening across pauses, hands back each finished
- * phrase, and stops on stop(), after 2 minutes of silence, or on a fatal error.
+ * phrase, and stops on stop(), after `silenceTimeoutMs` of silence (2 minutes
+ * by default), or on a fatal error.
  * Chrome ends sessions on its own after silence; those are restarted.
  */
-export function useSpeechRecognition({ onResult }: UseSpeechRecognitionOptions) {
+export function useSpeechRecognition({
+  onResult,
+  onEnd,
+  silenceTimeoutMs = DEFAULT_SILENCE_TIMEOUT_MS,
+}: UseSpeechRecognitionOptions) {
   const isSupported = useSyncExternalStore(subscribe, getSupportSnapshot, getServerSupportSnapshot);
   const [status, setStatus] = useState<SpeechStatus>("idle");
   const recognizerRef = useRef<SpeechRecognition | null>(null);
   const keepListeningRef = useRef(false);
   const silenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onResultRef = useRef(onResult);
+  const onEndRef = useRef(onEnd);
 
-  // Always call the latest callback without restarting recognition.
+  // Always call the latest callbacks without restarting recognition.
   useEffect(() => {
     onResultRef.current = onResult;
-  }, [onResult]);
+    onEndRef.current = onEnd;
+  }, [onResult, onEnd]);
 
   const clearSilenceTimer = useCallback(() => {
     if (silenceTimerRef.current) {
@@ -59,8 +69,8 @@ export function useSpeechRecognition({ onResult }: UseSpeechRecognitionOptions) 
 
   const resetSilenceTimer = useCallback(() => {
     clearSilenceTimer();
-    silenceTimerRef.current = setTimeout(stop, SILENCE_TIMEOUT_MS);
-  }, [clearSilenceTimer, stop]);
+    silenceTimerRef.current = setTimeout(stop, silenceTimeoutMs);
+  }, [clearSilenceTimer, stop, silenceTimeoutMs]);
 
   // Release the microphone if the component goes away mid-recording.
   useEffect(() => {
@@ -79,7 +89,9 @@ export function useSpeechRecognition({ onResult }: UseSpeechRecognitionOptions) 
 
     const recognizer = new Recognition();
     recognizer.lang = "en-IN";
-    recognizer.interimResults = false;
+    // Interim results only reset the silence timer, so a long sentence isn't
+    // cut off before Chrome finalises it; only final phrases are handed back.
+    recognizer.interimResults = true;
     recognizer.continuous = true;
     recognizer.maxAlternatives = 1;
 
@@ -87,9 +99,12 @@ export function useSpeechRecognition({ onResult }: UseSpeechRecognitionOptions) 
     recognizer.onresult = (event) => {
       for (let index = event.resultIndex; index < event.results.length; index += 1) {
         const result = event.results[index];
+        // Chrome still delivers the last phrase after stop(); don't re-arm then.
+        if (keepListeningRef.current) {
+          resetSilenceTimer();
+        }
         const phrase = result.isFinal ? result[0]?.transcript.trim() : "";
         if (phrase) {
-          resetSilenceTimer();
           onResultRef.current(phrase);
         }
       }
@@ -115,8 +130,10 @@ export function useSpeechRecognition({ onResult }: UseSpeechRecognitionOptions) 
         }
       }
 
+      clearSilenceTimer();
       recognizerRef.current = null;
       setStatus((current) => (current === "error" ? current : "idle"));
+      onEndRef.current?.();
     };
 
     recognizerRef.current = recognizer;
