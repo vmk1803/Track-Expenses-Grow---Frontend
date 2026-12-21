@@ -1,7 +1,8 @@
 import "server-only";
 
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
-import type { CreateExpenseInput, ExpenseRecord } from "@/lib/types/expense";
+import type { CreateExpenseInput, ExpenseListFilters, ExpenseRecord } from "@/lib/types/expense";
 import type { IncomeCategoryCode } from "@/lib/types/income";
 
 type ExpenseRow = Awaited<ReturnType<typeof prisma.expense.findFirstOrThrow>>;
@@ -32,6 +33,20 @@ function toExpenseRecord(row: ExpenseRow): ExpenseRecord {
   };
 }
 
+/** Add new list filters here; each applies only when it is set. */
+function buildExpenseWhere(userId: string, filters: ExpenseListFilters): Prisma.ExpenseWhereInput {
+  const where: Prisma.ExpenseWhereInput = { userId };
+
+  if (filters.from || filters.to) {
+    where.spentDate = {
+      ...(filters.from ? { gte: toDateColumn(filters.from) } : {}),
+      ...(filters.to ? { lte: toDateColumn(filters.to) } : {}),
+    };
+  }
+
+  return where;
+}
+
 export class ExpenseRepository {
   async create(input: CreateExpenseInput): Promise<ExpenseRecord> {
     const row = await prisma.expense.create({
@@ -53,9 +68,9 @@ export class ExpenseRepository {
     return toExpenseRecord(row);
   }
 
-  async listByUserId(userId: string): Promise<ExpenseRecord[]> {
+  async listByUserId(userId: string, filters: ExpenseListFilters = {}): Promise<ExpenseRecord[]> {
     const rows = await prisma.expense.findMany({
-      where: { userId },
+      where: buildExpenseWhere(userId, filters),
       orderBy: { createdAt: "desc" },
     });
 

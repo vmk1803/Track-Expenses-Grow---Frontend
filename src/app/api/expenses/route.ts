@@ -1,9 +1,11 @@
 import { withAuth } from "@/lib/http/handler";
-import { createExpensePayloadSchema } from "@/lib/schemas/expense-schemas";
+import { createExpensePayloadSchema, expenseListQuerySchema } from "@/lib/schemas/expense-schemas";
 import { expenseService } from "@/lib/services/expense-service";
 
-export const GET = withAuth(async (_request, _ctx, userId) => {
-  const expenses = await expenseService.listExpenses(userId);
+export const GET = withAuth(async (request, _ctx, userId) => {
+  const searchParams = new URL(request.url).searchParams;
+  const filters = expenseListQuerySchema.parse(Object.fromEntries(searchParams));
+  const expenses = await expenseService.listExpenses(userId, filters);
   return Response.json({ expenses });
 });
 

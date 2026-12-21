@@ -316,7 +316,7 @@ function RecurringSection({
                 type="button"
                 onClick={onSubmit}
                 disabled={isCreating}
-                className="h-10 rounded-xl bg-foreground px-3 text-xs font-semibold text-white transition hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-60"
+                className="h-10 rounded-xl bg-brand px-3 text-xs font-semibold text-white transition hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {isCreating ? "Saving..." : "Add"}
               </button>
@@ -1148,7 +1148,7 @@ export function IncomeScreen() {
                             void handleAddEntry();
                           }}
                           disabled={pendingRowAction === "create"}
-                          className="inline-flex h-11 items-center justify-center rounded-2xl bg-foreground px-4 text-sm font-semibold text-white transition hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-60"
+                          className="inline-flex h-11 items-center justify-center rounded-2xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-60"
                         >
                           {pendingRowAction === "create" ? "Saving..." : "Add"}
                         </button>
@@ -1268,7 +1268,7 @@ export function IncomeScreen() {
                         void handleAddEntry();
                       }}
                       disabled={pendingRowAction === "create"}
-                      className="inline-flex h-11 items-center justify-center rounded-2xl bg-foreground px-4 text-sm font-semibold text-white transition hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-60"
+                      className="inline-flex h-11 items-center justify-center rounded-2xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       {pendingRowAction === "create" ? "Saving..." : "Add"}
                     </button>
