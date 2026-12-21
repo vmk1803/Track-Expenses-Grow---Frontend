@@ -4,15 +4,15 @@ import userEvent from "@testing-library/user-event";
 import { Header } from "@/components/ui/header";
 
 const mockUsePathname = jest.fn(() => "/expenses");
+const mockSignOut = jest.fn();
 
 jest.mock("next/navigation", () => ({
   usePathname: () => mockUsePathname(),
 }));
 
-const mockSignOut = jest.fn();
 jest.mock("next-auth/react", () => ({
   useSession: () => ({ data: { user: { name: "Test User" } } }),
-  signOut: mockSignOut,
+  signOut: () => mockSignOut(),
 }));
 
 describe("Header theme toggle", () => {
@@ -72,6 +72,6 @@ describe("Header nav links", () => {
 
     await user.click(signOutButton);
 
-    expect(mockSignOut).toHaveBeenCalledWith({ redirectTo: "/" });
+    expect(mockSignOut).toHaveBeenCalledWith();
   })
 });

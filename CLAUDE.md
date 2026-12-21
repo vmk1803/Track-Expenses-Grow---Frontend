@@ -24,7 +24,7 @@ npx prisma migrate status         # check the database matches prisma/migrations
 - **Schema changes:** edit the files in `prisma/schema/` (Prisma merges the folder; `schema.prisma` holds the generator and datasource). `prisma migrate dev --name <name>` creates and applies a migration but needs an interactive terminal. In a non-interactive shell, write the SQL with `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema --script --output prisma/migrations/<timestamp>_<name>/migration.sql`, then run `npx prisma migrate deploy`.
 - **Environment** (`.env`, server-only): `DATABASE_URL`, `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`; optionally `GROQ_API_KEY`, `GROQ_API_URL`, `GROQ_API_MODEL`.
 - **Port:** any port works. Google sign-in needs `http://localhost:<port>/api/auth/callback/google` registered in Google Cloud Console for that port.
-- **Tests:** there is no test runner. Don't claim test coverage exists.
+- **Tests:** `npm test` runs Jest (jsdom, Testing Library) on the `*.test.tsx` files beside the code; config in `jest.config.mjs`. A package that ships only as ES modules fails to load with "Must use import to load ES Module" until it is added to `ESM_PACKAGES` there. `npm run test:a11y` runs the Vitest accessibility tests.
 - **Webpack:** keep the `--webpack` flag (not Turbopack) when editing scripts.
 - **Path alias:** `@/*` → `./src/*`.
 
