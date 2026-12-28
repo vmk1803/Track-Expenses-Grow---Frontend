@@ -9,8 +9,9 @@ import {
   lastAssistantMessageIsCompleteWithApprovalResponses,
 } from "ai";
 import { AssistantMarkdown } from "@/features/assistant/components/assistant-markdown";
+import { SavedChatLoader } from "@/features/assistant/components/saved-chat-loader";
 import { assistantChatTransport } from "@/features/assistant/services/assistant-service";
-import { readMessageText } from "@/features/assistant/utils/chat-title";
+import { readMessageText } from "@/lib/utils/chat-title";
 import { toFileUIParts } from "@/features/assistant/utils/file-parts";
 import { useSpeechRecognition } from "@/features/expenses/smart-add/voice/use-speech-recognition";
 import { useAssistantStore } from "@/store/assistant";
@@ -38,7 +39,16 @@ const VOICE_IDLE_TIMEOUT_MS = 3000;
 /** Shows the active chat. The key remounts it on a switch, so input, files and useChat start fresh. */
 export function AssistantScreen() {
   const activeChatId = useAssistantStore((state) => state.activeChatId);
-  return <ChatScreen key={activeChatId} chatId={activeChatId} />;
+  const areMessagesLoaded = useAssistantStore(
+    (state) => state.chats.find((chat) => chat.id === state.activeChatId)?.areMessagesLoaded
+  );
+
+  // useChat takes its starting messages only on mount, so ChatScreen waits for them.
+  return areMessagesLoaded ? (
+    <ChatScreen key={activeChatId} chatId={activeChatId} />
+  ) : (
+    <SavedChatLoader key={activeChatId} chatId={activeChatId} />
+  );
 }
 
 function ChatScreen({ chatId }: { chatId: string }) {

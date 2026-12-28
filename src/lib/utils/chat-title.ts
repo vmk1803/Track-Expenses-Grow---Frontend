@@ -15,5 +15,9 @@ export function buildChatTitle(messages: UIMessage[]) {
   if (!text) {
     return null;
   }
-  return text.length > MAX_TITLE_LENGTH ? `${text.slice(0, MAX_TITLE_LENGTH).trimEnd()}…` : text;
+  // Array.from splits by character, so an emoji at the limit isn't cut in half.
+  const characters = Array.from(text);
+  return characters.length > MAX_TITLE_LENGTH
+    ? `${characters.slice(0, MAX_TITLE_LENGTH).join("").trimEnd()}…`
+    : text;
 }
