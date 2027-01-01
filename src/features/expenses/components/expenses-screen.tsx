@@ -1118,11 +1118,14 @@ export function ExpensesScreen() {
       />
 
       <div className="space-y-8">
-        <SectionLabel
-          eyebrow="Dashboard"
-          title="Your budget and spending at a glance"
-          description="See how much of your income is left, how each category is tracking against its budget, and log new expenses as they happen."
-        />
+        {/* On small screens the expense bar comes first; screen readers still get the page heading. */}
+        <div className="max-lg:sr-only">
+          <SectionLabel
+            eyebrow="Dashboard"
+            title="Your budget and spending at a glance"
+            description="See how much of your income is left, how each category is tracking against its budget, and log new expenses as they happen."
+          />
+        </div>
 
         {pageError ? (
           <div className="rounded-[24px] border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-300">
