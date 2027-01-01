@@ -1,6 +1,6 @@
 "use client";
 
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -24,7 +24,13 @@ const DELETE_ERROR_TIMEOUT_MS = 5000;
 
 type DeleteError = { chatTitle: string; message: string };
 
-export function ChatSidebar({ className, ...props }: React.ComponentProps<"aside">) {
+type ChatSidebarProps = React.ComponentProps<"aside"> & {
+  /** Called when the user opens a chat or starts a new one. */
+  onChatOpen?: () => void;
+};
+
+export function ChatSidebar({ className, onChatOpen, ...props }: ChatSidebarProps) {
+  const headingId = useId();
   const chats = useAssistantStore((state) => state.chats);
   const activeChatId = useAssistantStore((state) => state.activeChatId);
   const isReplying = useAssistantStore((state) => state.isReplying);
@@ -61,7 +67,10 @@ export function ChatSidebar({ className, ...props }: React.ComponentProps<"aside
     >
       <button
         type="button"
-        onClick={createChat}
+        onClick={() => {
+          createChat();
+          onChatOpen?.();
+        }}
         disabled={isReplying}
         title={isReplying ? "Wait for the reply to finish" : undefined}
         className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-60"
@@ -79,9 +88,9 @@ export function ChatSidebar({ className, ...props }: React.ComponentProps<"aside
         New chat
       </button>
 
-      <nav aria-labelledby="chat-list-heading" className="flex min-h-0 flex-1 flex-col gap-2">
+      <nav aria-labelledby={headingId} className="flex min-h-0 flex-1 flex-col gap-2">
         <h2
-          id="chat-list-heading"
+          id={headingId}
           className="px-3 text-xs font-semibold uppercase tracking-[0.08em] text-copy-muted"
         >
           Chats
@@ -93,6 +102,7 @@ export function ChatSidebar({ className, ...props }: React.ComponentProps<"aside
               chat={chat}
               isActive={chat.id === activeChatId}
               isSwitchDisabled={isReplying}
+              onOpen={onChatOpen}
               onDeleteError={setDeleteError}
             />
           ))}
@@ -105,7 +115,7 @@ export function ChatSidebar({ className, ...props }: React.ComponentProps<"aside
       </nav>
 
       {deleteError ? (
-        <div className="fixed right-4 top-20 z-50 w-full max-w-sm">
+        <div className="fixed right-4 top-20 z-50 w-[calc(100%-2rem)] max-w-sm">
           <Alert
             variant="destructive"
             className="border-destructive/40 py-3 pl-4 shadow-lg has-data-[slot=alert-action]:pr-12"
@@ -144,11 +154,13 @@ function ChatListItem({
   chat,
   isActive,
   isSwitchDisabled,
+  onOpen,
   onDeleteError,
 }: {
   chat: AssistantChat;
   isActive: boolean;
   isSwitchDisabled: boolean;
+  onOpen?: () => void;
   onDeleteError: (error: DeleteError) => void;
 }) {
   const selectChat = useAssistantStore((state) => state.selectChat);
@@ -232,7 +244,10 @@ function ChatListItem({
         <>
           <button
             type="button"
-            onClick={() => selectChat(chat.id)}
+            onClick={() => {
+              selectChat(chat.id);
+              onOpen?.();
+            }}
             onDoubleClick={startEditing}
             disabled={isSwitchDisabled && !isActive}
             aria-current={isActive ? "page" : undefined}

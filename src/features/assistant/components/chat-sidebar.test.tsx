@@ -288,4 +288,17 @@ describe("deleting a chat", () => {
     expect(screen.getAllByRole("button", { name: /^Delete/ })).toHaveLength(2);
     expect(screen.queryByRole("button", { name: "Delete New chat" })).toBeNull();
   });
+
+  test("reports when a saved or new chat is opened", async () => {
+    const onChatOpen = jest.fn();
+    mockListChats([savedChat("a", "December budget")]);
+    render(<ChatSidebar onChatOpen={onChatOpen} />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "December budget" }));
+    expect(onChatOpen).toHaveBeenCalledTimes(1);
+    expect(useAssistantStore.getState().activeChatId).toBe("a");
+
+    await userEvent.click(screen.getAllByRole("button", { name: "New chat" })[0]);
+    expect(onChatOpen).toHaveBeenCalledTimes(2);
+  });
 });

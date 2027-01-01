@@ -221,7 +221,7 @@ function RecurringSection({
 
   return (
     <div className="lg:col-span-3 mt-2 border-t border-border/70 pt-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.08em] text-copy-muted">
             Recurring items
@@ -235,7 +235,7 @@ function RecurringSection({
           <button
             type="button"
             onClick={onOpen}
-            className="inline-flex h-9 items-center rounded-xl border border-border bg-surface px-3 text-xs font-medium text-copy-muted transition hover:border-brand/40 hover:text-brand"
+            className="inline-flex h-9 items-center whitespace-nowrap rounded-xl border border-border bg-surface px-3 text-xs font-medium text-copy-muted transition hover:border-brand/40 hover:text-brand"
           >
             + Add recurring
           </button>

@@ -36,7 +36,7 @@ npx prisma migrate status         # check the database matches prisma/migrations
 - **`src/features/<name>/`:** client-side domain code in `components/`, `services/`, `types/`, `schemas/`, and optionally `state/` and `utils/`. `income` and `expenses` are the reference shapes.
 - **`src/components/`:** cross-feature chrome and primitives. Contents:
   - `ui/`: shadcn-style primitives, plus `header.tsx` (the app header) and `theme-toggle.tsx`
-  - `layout/`: `protected-route.tsx`, `page-container.tsx`
+  - `layout/`: `protected-route.tsx`, `page-container.tsx`, and the navigation pieces `Header` uses: `nav-items.ts`, `bottom-nav.tsx`, `mobile-sidebar.tsx`, `logout-button.tsx`
   - `providers/`
 - **`src/lib/`:**
   - client: `api/` (the http client), `utils/`
@@ -49,7 +49,8 @@ npx prisma migrate status         # check the database matches prisma/migrations
 - **Public entry:** `src/app/page.tsx` renders `AuthScreen` and honours `?next=` (it must start with `/`). The default post-login target is `/expenses`. A visitor who is already signed in is redirected straight to `next`.
 - **Protected routes:** everything under the `src/app/(app)/` route group: `/expenses`, `/income`, `/assistant` (AI chat: `useChat` from `@ai-sdk/react` talks to `POST /api/ai` through the transport in `features/assistant/services/assistant-service.ts`).
   - `(app)/layout.tsx` wraps them in `ProtectedRoute` only, so new pages there inherit auth automatically.
-  - Each page renders its own chrome: `<Header />` (`components/ui/header.tsx`, sticky, holds the nav items) followed by `<PageContainer>` around the feature screen. **New pages must do the same.** The exception is `/assistant`: its route `layout.tsx` fills the window height with `<Header />` on top and the chat sidebar beside the page below it, and its page renders only the chat, without `PageContainer`, so only the message list scrolls. When adding a top-level section, also add it to `navItems` in `header.tsx`.
+  - Each page renders its own chrome: `<Header />` (`components/ui/header.tsx`, sticky, holds the nav items) followed by `<PageContainer>` around the feature screen. **New pages must do the same.** The exception is `/assistant`: its route `layout.tsx` fills the window height with `<AssistantHeader />` (the header plus the chats in its small-screen sidebar) on top and the chat sidebar beside the page below it, and its page renders only the chat, without `PageContainer`, so only the message list scrolls. When adding a top-level section, also add it to `navItems` in `components/layout/nav-items.ts`.
+  - **Small screens (below `lg`):** `Header` shows a slim top bar that is the same on every page, a fixed bottom bar with the nav items, and a menu button that opens a sidebar with the theme toggle and Logout. A page can add its own sidebar content with `renderSidebarContent`. Pages must leave room for the bottom bar (`h-16`): `PageContainer` and the assistant layout already do.
 - **`ProtectedRoute` states:** these follow `useSession()`. `loading` shows a loader, `unauthenticated` redirects to `/?next=<path>`, `authenticated` renders the page. Keep this contract.
 
 ### Auth and session (NextAuth v5)
@@ -58,7 +59,7 @@ npx prisma migrate status         # check the database matches prisma/migrations
 - **Providers:** Google only. There is no email/password login or signup. The website uses NextAuth's `google` provider. The Android app uses `google-native`, because Google blocks its web sign-in page inside embedded web views: the phone's account picker returns an ID token, and `signInWithGoogleIdToken` (`src/lib/services/native-google-sign-in-service.ts`) verifies it. The CSRF token doubles as Google's nonce, so a token only works for the browser session that asked for it. Both providers find users by the same `accounts` row (`provider: "google"`), so a person has one account on web and Android.
 - **Storage:** the Prisma adapter stores users and their linked Google accounts in Postgres. The session is a JWT in an HttpOnly cookie that NextAuth sets; `session.user.id` is the database user id.
 - **Sign-in:** in a browser, the login screen's `GoogleSignInButton` posts to the `signInWithGoogle` server action (`src/lib/auth/actions.ts`). In the Android app it calls `signInWithNativeGoogle` (`src/features/auth/services/native-sign-in-service.ts`).
-- **Sign-out:** `Header` calls `signOut()` from `next-auth/react`.
+- **Sign-out:** `Header` calls `forgetGoogleAccount()` (does nothing in a browser), then `signOut()` from `next-auth/react`.
 - **Reading the session:**
   - client components use `useSession()`; `AppProviders` mounts `SessionProvider`
   - server code uses `await auth()`
