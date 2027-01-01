@@ -4,7 +4,7 @@ const createJestConfig = nextJest({ dir: "./" });
 
 // Jest can't require() ES modules on Node below 24.9. These ship only as ES modules, except zod,
 // which ai loads by a direct path to one of its ES module files.
-const ESM_PACKAGES = ["ai", "@ai-sdk", "@workflow", "zod"];
+const ESM_PACKAGES = ["ai", "@ai-sdk", "@workflow", "jose", "zod"];
 
 const buildConfig = createJestConfig({
   testEnvironment: "jsdom",

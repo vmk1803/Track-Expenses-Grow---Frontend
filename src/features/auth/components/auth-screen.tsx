@@ -1,7 +1,12 @@
 import { GoogleSignInButton } from "@/features/auth/components/google-sign-in-button";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 
-export function AuthScreen({ nextPath }: { nextPath: string }) {
+type AuthScreenProps = {
+  nextPath: string;
+  googleClientId: string;
+};
+
+export function AuthScreen({ nextPath, googleClientId }: AuthScreenProps) {
   return (
     <div className="min-h-screen bg-[radial-gradient(circle_at_top,_rgba(0,120,97,0.18),_transparent_34%),linear-gradient(180deg,#f6f1e8_0%,#f1ece1_100%)] text-foreground dark:bg-[radial-gradient(circle_at_top,_rgba(0,120,97,0.22),_transparent_34%),linear-gradient(180deg,var(--card)_0%,var(--background)_100%)]">
       <header className="mx-auto flex w-full max-w-7xl items-center justify-between px-4 py-6 sm:px-6 lg:px-8">
@@ -43,7 +48,7 @@ export function AuthScreen({ nextPath }: { nextPath: string }) {
           </div>
 
           <div className="mt-6">
-            <GoogleSignInButton nextPath={nextPath} />
+            <GoogleSignInButton nextPath={nextPath} googleClientId={googleClientId} />
           </div>
         </section>
       </main>

@@ -24,5 +24,5 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     redirect(nextPath);
   }
 
-  return <AuthScreen nextPath={nextPath} />;
+  return <AuthScreen nextPath={nextPath} googleClientId={process.env.AUTH_GOOGLE_ID ?? ""} />;
 }

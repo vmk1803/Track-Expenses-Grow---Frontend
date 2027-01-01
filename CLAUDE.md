@@ -55,14 +55,22 @@ npx prisma migrate status         # check the database matches prisma/migrations
 ### Auth and session (NextAuth v5)
 
 - **Config:** `src/lib/auth/auth.ts` (server-only) exports `handlers`, `auth`, `signIn` and `signOut`. `src/app/api/auth/[...nextauth]/route.ts` re-exports the handlers.
-- **Provider:** Google only. There is no email/password login or signup.
+- **Providers:** Google only. There is no email/password login or signup. The website uses NextAuth's `google` provider. The Android app uses `google-native`, because Google blocks its web sign-in page inside embedded web views: the phone's account picker returns an ID token, and `signInWithGoogleIdToken` (`src/lib/services/native-google-sign-in-service.ts`) verifies it. The CSRF token doubles as Google's nonce, so a token only works for the browser session that asked for it. Both providers find users by the same `accounts` row (`provider: "google"`), so a person has one account on web and Android.
 - **Storage:** the Prisma adapter stores users and their linked Google accounts in Postgres. The session is a JWT in an HttpOnly cookie that NextAuth sets; `session.user.id` is the database user id.
-- **Sign-in:** the login screen's `GoogleSignInButton` posts to the `signInWithGoogle` server action (`src/lib/auth/actions.ts`).
+- **Sign-in:** in a browser, the login screen's `GoogleSignInButton` posts to the `signInWithGoogle` server action (`src/lib/auth/actions.ts`). In the Android app it calls `signInWithNativeGoogle` (`src/features/auth/services/native-sign-in-service.ts`).
 - **Sign-out:** `Header` calls `signOut()` from `next-auth/react`.
 - **Reading the session:**
   - client components use `useSession()`; `AppProviders` mounts `SessionProvider`
   - server code uses `await auth()`
 - **No tokens on the client:** feature services take no token. The session cookie goes with each request (`credentials: "include"`), so server code must check it with `auth()`.
+
+### Android app (Capacitor)
+
+- **How it works:** the app in `android/` is a web view that loads the deployed site (`server.url` in `capacitor.config.ts`), so web changes reach it only once they are deployed. `mobile/` holds a placeholder page, because Capacitor needs a web folder.
+- **Commands (Node 24+):** run `npx cap sync android` after changing the Capacitor config or plugins, then `npx cap open android` to run it from Android Studio.
+- **Testing local code:** run the dev server on port 3002, then `CAPACITOR_SERVER_URL=http://localhost:3002 npx cap sync android` and `adb reverse tcp:3002 tcp:3002`, and run the app. Sync again without the variable to point it back at the deployed site.
+- **Native plugins:** wrap them in `src/lib/native/`.
+- **Google sign-in:** needs an Android OAuth client in Google Cloud for each signing key (package name and SHA-1). The code uses only the web client ID (`AUTH_GOOGLE_ID`).
 
 ### API layer
 
