@@ -1,9 +1,17 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
+import { ArrowUp, LoaderCircle, Mic, Square } from "lucide-react";
 import type { SmartAddSubmission } from "@/features/expenses/smart-add/types";
-import { useSpeechRecognition } from "@/features/expenses/smart-add/voice/use-speech-recognition";
+import {
+  useSpeechRecognition,
+  VOICE_ERROR_MESSAGE,
+} from "@/features/expenses/smart-add/voice/use-speech-recognition";
 import { cn } from "@/lib/utils/cn";
+import { useExpensesStore } from "@/store/expenses";
+
+const ACTION_BUTTON_CLASS =
+  "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand text-white transition hover:bg-brand-strong disabled:cursor-not-allowed";
 
 type SmartAddBarProps = {
   disabled: boolean;
@@ -25,6 +33,41 @@ export function SmartAddBar({ disabled, disabledReason, busy, onSubmit }: SmartA
     },
   });
   const listening = status === "listening";
+  const inputRef = useRef<HTMLInputElement>(null);
+  const isEntryRequested = useExpensesStore((state) => state.isEntryRequested);
+  const clearEntryRequest = useExpensesStore((state) => state.clearEntryRequest);
+  const setStopListening = useExpensesStore((state) => state.setStopListening);
+  // Speaking over text that is already there would join two expenses into one.
+  const canStartSpeaking = isSupported && !listening && !busy && !text.trim();
+
+  useEffect(() => {
+    if (!isEntryRequested || disabled) {
+      return;
+    }
+
+    // Deferred, because React's development double mount would otherwise stop
+    // the microphone right after it starts.
+    const timeoutId = setTimeout(() => {
+      clearEntryRequest();
+      inputRef.current?.scrollIntoView({ block: "center" });
+      if (canStartSpeaking) {
+        start();
+      } else {
+        inputRef.current?.focus({ preventScroll: true });
+      }
+    }, 0);
+    return () => clearTimeout(timeoutId);
+  }, [isEntryRequested, disabled, canStartSpeaking, start, clearEntryRequest]);
+
+  // Lets the bottom bar's button show that we are listening, and stop it.
+  useEffect(() => {
+    if (!listening) {
+      return;
+    }
+
+    setStopListening(stop);
+    return () => setStopListening(null);
+  }, [listening, stop, setStopListening]);
 
   const handleChange = (value: string) => {
     setText(value);
@@ -46,11 +89,22 @@ export function SmartAddBar({ disabled, disabledReason, busy, onSubmit }: SmartA
 
   return (
     <form onSubmit={handleSubmit}>
-      <div className="relative">
+      <h2 className="text-2xl font-semibold tracking-tight text-foreground">
+        {isSupported ? "Spent something? Just say it." : "Spent something? Just type it."}
+      </h2>
+
+      <div
+        className={cn(
+          "mt-4 flex h-15 items-center gap-2 rounded-full border bg-background pl-5 pr-1.5 shadow-[0_8px_32px_rgba(0,120,97,0.28)] transition",
+          "border-brand/50 focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/15",
+          "dark:border-emerald-400/45 dark:focus-within:border-emerald-400 dark:focus-within:ring-emerald-400/15"
+        )}
+      >
         <label htmlFor="smart-add-input" className="sr-only">
           Describe an expense
         </label>
         <input
+          ref={inputRef}
           id="smart-add-input"
           type="text"
           // Spoken phrases appear here after each pause (no word-by-word transcript).
@@ -59,59 +113,66 @@ export function SmartAddBar({ disabled, disabledReason, busy, onSubmit }: SmartA
           disabled={disabled}
           readOnly={busy || listening}
           title={disabled ? disabledReason : undefined}
-          placeholder={listening ? "Listening…" : "Try “250 for coffee at Starbucks yesterday”"}
+          placeholder={listening ? "Listening…" : "250 for coffee yesterday"}
           autoComplete="off"
           enterKeyHint="go"
-          // Not fieldClass: cn() doesn't merge Tailwind classes, so overriding its
-          // px-4/text-sm would depend on CSS order. Same tokens, bigger sizing.
-          className="h-14 w-full rounded-2xl border border-border bg-background pl-5 pr-14 text-base text-foreground outline-none transition placeholder:text-copy-muted focus:border-brand focus:ring-2 focus:ring-brand/20 disabled:cursor-not-allowed"
+          className="h-full min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-copy-muted disabled:cursor-not-allowed"
         />
 
-        {/* Hidden where the browser has no speech recognition (e.g. Firefox). */}
-        {isSupported ? (
+        {/* The keys keep React from turning one button into another mid-click, which could submit. */}
+        {listening ? (
           <button
+            key="stop"
             type="button"
-            onClick={listening ? stop : start}
-            disabled={disabled || busy}
-            title={listening ? "Stop listening" : "Start voice input"}
-            aria-label={listening ? "Stop listening" : "Start voice input"}
-            aria-pressed={listening}
-            className={cn(
-              "absolute right-2 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-xl transition disabled:cursor-not-allowed disabled:opacity-50",
-              listening
-                ? "bg-brand/10 text-brand"
-                : "text-copy-muted hover:bg-brand/10 hover:text-brand"
-            )}
+            onClick={stop}
+            aria-label="Stop listening"
+            title="Stop listening"
+            className={cn(ACTION_BUTTON_CLASS, "animate-pulse")}
           >
-            {listening ? (
-              <svg viewBox="0 0 20 20" className="h-5 w-5" fill="currentColor" aria-hidden="true">
-                <rect x="5" y="5" width="10" height="10" rx="2" />
-              </svg>
+            <Square className="size-4 fill-current" aria-hidden="true" />
+          </button>
+        ) : text.trim() || !isSupported ? (
+          <button
+            key="submit"
+            type="submit"
+            disabled={disabled || busy || !text.trim()}
+            aria-label="Add expense"
+            title="Add expense"
+            className={ACTION_BUTTON_CLASS}
+          >
+            {busy ? (
+              <LoaderCircle className="size-5 animate-spin" aria-hidden="true" />
             ) : (
-              <svg
-                viewBox="0 0 20 20"
-                className="h-5 w-5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                aria-hidden="true"
-              >
-                <rect x="7.25" y="2.75" width="5.5" height="9.5" rx="2.75" />
-                <path d="M4.75 9.5a5.25 5.25 0 0 0 10.5 0M10 14.75v2.5" strokeLinecap="round" />
-              </svg>
+              <ArrowUp className="size-5" aria-hidden="true" />
             )}
           </button>
-        ) : null}
+        ) : (
+          <button
+            key="speak"
+            type="button"
+            onClick={start}
+            disabled={disabled}
+            aria-label="Start voice input"
+            title="Start voice input"
+            className={ACTION_BUTTON_CLASS}
+          >
+            <Mic className="size-5" aria-hidden="true" />
+          </button>
+        )}
       </div>
 
-      {/* Always rendered so screen readers announce the change; min-h keeps the layout steady. */}
-      <p role="status" aria-live="polite" className="mt-2 min-h-5 text-sm text-brand-strong">
-        {busy
-          ? "Enhancing with AI…"
-          : listening
-            ? "Listening… pause anytime, tap stop when done."
-            : ""}
-      </p>
+      {/* Always rendered so screen readers announce the change. */}
+      <div role="status" aria-live="polite">
+        {busy ? (
+          <p className="mt-3 pl-5 text-sm text-brand-strong dark:text-emerald-400">
+            Enhancing with AI…
+          </p>
+        ) : listening ? (
+          <p className="sr-only">Listening…</p>
+        ) : status === "error" && !text ? (
+          <p className="mt-3 pl-5 text-sm text-rose-600 dark:text-rose-300">{VOICE_ERROR_MESSAGE}</p>
+        ) : null}
+      </div>
     </form>
   );
 }

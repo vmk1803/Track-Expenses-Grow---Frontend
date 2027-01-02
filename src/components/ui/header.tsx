@@ -3,24 +3,23 @@
 import * as React from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { signOut, useSession } from "next-auth/react"
+import { useSession } from "next-auth/react"
+import { LogoutButton } from "@/components/layout/logout-button"
+import { MobileSidebar } from "@/components/layout/mobile-sidebar"
+import { isNavItemActive, navItems } from "@/components/layout/nav-items"
+import { Logo } from "@/components/ui/logo"
 import { ThemeToggle } from "@/components/ui/theme-toggle"
 import { cn } from "@/lib/utils"
 
-const navItems = [
-  { href: "/expenses", label: "Expenses" },
-  { href: "/income", label: "Income" },
-  { href: "/assistant", label: "Assistant" },
-]
+type HeaderProps = React.ComponentProps<"header"> & {
+  /** Extra content for the small-screen sidebar. */
+  renderSidebarContent?: React.ComponentProps<typeof MobileSidebar>["renderContent"]
+}
 
-function Header({ className, ...props }: React.ComponentProps<"header">) {
+function Header({ className, renderSidebarContent, ...props }: HeaderProps) {
   const pathname = usePathname()
   const { data: session } = useSession()
   const firstName = session?.user?.name?.split(" ")[0]
-
-  const handleLogout = () => {
-    void signOut({ redirectTo: "/" })
-  }
 
   return (
     <header
@@ -31,11 +30,14 @@ function Header({ className, ...props }: React.ComponentProps<"header">) {
       )}
       {...props}
     >
-      <div className="mx-auto grid w-full max-w-7xl grid-cols-[1fr_auto] items-center gap-x-6 gap-y-3 px-4 py-3 sm:px-6 lg:grid-cols-[1fr_auto_1fr] lg:px-8">
+      <div className="flex h-14 items-center gap-2 px-2 lg:hidden">
+        <MobileSidebar renderContent={renderSidebarContent} />
+        <p className="text-base font-semibold text-foreground">Track Expenses &amp; Grow</p>
+      </div>
+
+      <div className="mx-auto hidden w-full max-w-7xl grid-cols-[1fr_auto_1fr] items-center gap-x-6 px-8 py-3 lg:grid">
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand text-sm font-semibold text-white shadow-[0_14px_30px_rgba(0,120,97,0.28)]">
-            TG
-          </div>
+          <Logo className="size-11 rounded-2xl shadow-[0_14px_30px_rgba(0,120,97,0.28)]" />
           <div>
             <p className="text-sm font-semibold text-foreground">
               Track Expenses &amp; Grow
@@ -46,21 +48,9 @@ function Header({ className, ...props }: React.ComponentProps<"header">) {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 justify-self-end lg:col-start-3">
-          <ThemeToggle />
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="inline-flex h-10 items-center rounded-full border border-border bg-surface px-4 text-sm font-medium text-foreground transition hover:border-brand/50 hover:text-brand"
-          >
-            Logout
-          </button>
-        </div>
-
-        <nav className="col-span-2 flex gap-2 overflow-x-auto pb-1 lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:overflow-visible lg:pb-0">
+        <nav aria-label="Main" className="flex gap-2">
           {navItems.map((item) => {
-            const isActive =
-              pathname === item.href || pathname.startsWith(item.href + "/")
+            const isActive = isNavItemActive(pathname, item.href)
 
             return (
               <Link
@@ -78,6 +68,11 @@ function Header({ className, ...props }: React.ComponentProps<"header">) {
             )
           })}
         </nav>
+
+        <div className="flex items-center gap-2 justify-self-end">
+          <ThemeToggle />
+          <LogoutButton />
+        </div>
       </div>
     </header>
   )

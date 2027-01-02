@@ -2,9 +2,12 @@ import "server-only";
 
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import NextAuth, { type NextAuthConfig } from "next-auth";
+import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
 
+import { NATIVE_GOOGLE_PROVIDER_ID } from "@/lib/auth/provider-ids";
 import { prisma } from "@/lib/db/prisma";
+import { signInWithGoogleIdToken } from "@/lib/services/native-google-sign-in-service";
 
 const authConfig: NextAuthConfig = {
   // Stores users and their linked Google accounts in Postgres.
@@ -14,6 +17,13 @@ const authConfig: NextAuthConfig = {
     Google({
       clientId: process.env.AUTH_GOOGLE_ID,
       clientSecret: process.env.AUTH_GOOGLE_SECRET
+    }),
+    // For the Android app: Google blocks its web sign-in page inside embedded web views.
+    Credentials({
+      id: NATIVE_GOOGLE_PROVIDER_ID,
+      name: "Google (Android app)",
+      credentials: { idToken: {} },
+      authorize: signInWithGoogleIdToken
     })
   ],
 
@@ -24,7 +34,7 @@ const authConfig: NextAuthConfig = {
 
   callbacks:{
     signIn: async ({ user, account, profile }) => {
-      if (account?.provider === "google") {
+      if (account?.provider === "google" || account?.provider === NATIVE_GOOGLE_PROVIDER_ID) {
         return true;
       }
       return false;

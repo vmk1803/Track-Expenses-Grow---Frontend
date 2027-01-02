@@ -1,13 +1,22 @@
+import { headers } from "next/headers";
+import { BottomNav } from "@/components/layout/bottom-nav";
 import { ProtectedRoute } from "@/components/layout/protected-route";
+import { ScreenProvider } from "@/components/providers/screen-provider";
+import { getDeviceType } from "@/lib/http/device-type";
 
-export default function AppLayout({
+export default async function AppLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const deviceType = getDeviceType(await headers());
+
   return (
-    <ProtectedRoute>
-      <div className="min-h-screen bg-background">{children}</div>
-    </ProtectedRoute>
+    <ScreenProvider deviceType={deviceType}>
+      <ProtectedRoute>
+        <div className="min-h-screen bg-background">{children}</div>
+        <BottomNav />
+      </ProtectedRoute>
+    </ScreenProvider>
   );
 }

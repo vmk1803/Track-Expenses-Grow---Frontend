@@ -12,8 +12,9 @@ export const expenseService = {
       method: "GET",
     });
   },
-  listExpenses() {
-    return apiRequest<ExpenseListResponse>("/expenses", {
+  /** Expenses spent on or after `from` (YYYY-MM-DD). */
+  listExpenses({ from }: { from: string }) {
+    return apiRequest<ExpenseListResponse>(`/expenses?${new URLSearchParams({ from })}`, {
       method: "GET",
     });
   },

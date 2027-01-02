@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from "@jest/globals";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ScreenProvider } from "@/components/providers/screen-provider";
 import { AssistantScreen } from "@/features/assistant/components/assistant-screen";
 import { useChat } from "@ai-sdk/react";
 
@@ -15,6 +16,23 @@ jest.mock("@ai-sdk/react", () => ({
   })),
 })) ;
 
+const initialWidth = window.innerWidth;
+
+function resizeTo(width: number) {
+  act(() => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: width });
+    window.dispatchEvent(new Event("resize"));
+  });
+}
+
+function renderScreen() {
+  return render(
+    <ScreenProvider deviceType="desktop">
+      <AssistantScreen />
+    </ScreenProvider>
+  );
+}
+
 describe("AssistantScreen input and Send button", () => {
   beforeAll(() => {
     // jsdom does not implement scrollIntoView, which the screen calls on mount.
@@ -22,20 +40,20 @@ describe("AssistantScreen input and Send button", () => {
   });
 
   test("shows the message input with its label", () => {
-    render(<AssistantScreen />);
+    renderScreen();
 
     screen.getByLabelText("Ask the assistant");
   });
 
   test("shows the Send button", () => {
-    render(<AssistantScreen />);
+    renderScreen();
 
     screen.getByRole("button", { name: "Send" });
   });
 
   test("does not record a click on the Send button when the input is empty", async () => {
     const user = userEvent.setup();
-    render(<AssistantScreen />);
+    renderScreen();
     const handleClick = jest.fn();
     const sendButton = screen.getByRole("button", { name: "Send" });
     sendButton.addEventListener("click", handleClick);
@@ -47,7 +65,7 @@ describe("AssistantScreen input and Send button", () => {
 
   test("records a click on the Send button after typing a message", async () => {
     const user = userEvent.setup();
-    render(<AssistantScreen />);
+    renderScreen();
     const handleClick = jest.fn();
     const messageInput = screen.getByRole("textbox", { name: "Ask the assistant" });
     const sendButton = screen.getByRole("button", { name: "Send" });
@@ -62,13 +80,29 @@ describe("AssistantScreen input and Send button", () => {
 
   test("handles whitespaces in the input and returns early without sending a message", async () => {
     const user = userEvent.setup();
-    render(<AssistantScreen />);
+    renderScreen();
     const messageInput = screen.getByRole("textbox", { name: "Ask the assistant" });
     // enter a whitespace character in the input
     await user.type(messageInput, " ");
     const sendButton = screen.getByRole("button", { name: "Send" });
     fireEvent.submit(sendButton);
   })
+
+  test("switches to the growing box below 1024px and keeps the typed text", async () => {
+    renderScreen();
+    const getInput = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Ask the assistant" });
+    await userEvent.type(getInput(), "How much did I spend?");
+    expect(getInput().tagName).toBe("INPUT");
+
+    resizeTo(1023);
+    expect(getInput().tagName).toBe("TEXTAREA");
+    expect(getInput().value).toBe("How much did I spend?");
+
+    resizeTo(1024);
+    expect(getInput().tagName).toBe("INPUT");
+    expect(getInput().value).toBe("How much did I spend?");
+    resizeTo(initialWidth);
+  });
 });
 
 
@@ -88,7 +122,7 @@ describe("Assistant Screen lifecycle", () => {
       error: new Error("Some error"),
     } as unknown as ReturnType<typeof useChat>);
 
-    render(<AssistantScreen />);
+    renderScreen();
 
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(useChat().regenerate).toHaveBeenCalled();
@@ -105,7 +139,7 @@ describe("Assistant Screen lifecycle", () => {
       error: null,
     } as unknown as ReturnType<typeof useChat>);
 
-    render(<AssistantScreen />);
+    renderScreen();
 
     screen.getByText("Thinking…");
   })
@@ -138,7 +172,7 @@ describe("Assistant Screen lifecycle", () => {
       error: null,
     } as unknown as ReturnType<typeof useChat>);
 
-    render(<AssistantScreen />);
+    renderScreen();
 
     screen.getByText("Delete this expense? This can't be undone.");
 
@@ -160,7 +194,7 @@ describe("Assistant Screen lifecycle", () => {
       error: null,
     } as unknown as ReturnType<typeof useChat>);
 
-    render(<AssistantScreen />);
+    renderScreen();
 
     const messageInput = screen.getByRole("textbox", { name: "Ask the assistant" });
     const sendButton = screen.getByRole("button", { name: "Send" });
@@ -193,7 +227,7 @@ describe("Assistant Screen lifecycle", () => {
       error: null,
     } as unknown as ReturnType<typeof useChat>);
 
-    render(<AssistantScreen />);
+    renderScreen();
 
     screen.getByText("How much did I spend?");
   })
@@ -220,7 +254,7 @@ describe("Assistant Screen lifecycle", () => {
       error: null,
     } as unknown as ReturnType<typeof useChat>);
 
-    render(<AssistantScreen />);
+    renderScreen();
 
     screen.getByText("You spent $500 this month.");
   })

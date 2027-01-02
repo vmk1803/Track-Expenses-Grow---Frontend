@@ -1,8 +1,12 @@
 "use client";
 
+import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { useFormStatus } from "react-dom";
 
+import { signInWithNativeGoogle } from "@/features/auth/services/native-sign-in-service";
 import { signInWithGoogle } from "@/lib/auth/actions";
+import { isNativeApp } from "@/lib/native/google-sign-in";
 
 // Google's "G" mark. Its brand colours are fixed, so they stay as hex values.
 function GoogleIcon() {
@@ -28,25 +32,66 @@ function GoogleIcon() {
   );
 }
 
-function SubmitButton() {
-  const { pending } = useFormStatus();
+function SubmitButton({ isSigningInNatively }: { isSigningInNatively: boolean }) {
+  const { pending: isRedirecting } = useFormStatus();
 
   return (
     <button
       type="submit"
-      disabled={pending}
+      disabled={isRedirecting || isSigningInNatively}
       className="inline-flex h-12 w-full items-center justify-center gap-3 rounded-2xl border border-border bg-background text-sm font-semibold text-foreground transition hover:border-brand/40 disabled:cursor-not-allowed disabled:opacity-70"
     >
       <GoogleIcon />
-      {pending ? "Redirecting to Google..." : "Continue with Google"}
+      {isRedirecting
+        ? "Redirecting to Google..."
+        : isSigningInNatively
+          ? "Signing in..."
+          : "Continue with Google"}
     </button>
   );
 }
 
-export function GoogleSignInButton({ nextPath }: { nextPath: string }) {
+type GoogleSignInButtonProps = {
+  nextPath: string;
+  googleClientId: string;
+};
+
+export function GoogleSignInButton({ nextPath, googleClientId }: GoogleSignInButtonProps) {
+  const router = useRouter();
+  const [isSigningInNatively, setIsSigningInNatively] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // In a browser the form's server action redirects to Google. The Android app can't use that page.
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    if (!isNativeApp()) {
+      return;
+    }
+
+    event.preventDefault();
+    setErrorMessage(null);
+    setIsSigningInNatively(true);
+
+    try {
+      const isSignedIn = await signInWithNativeGoogle(googleClientId);
+      if (isSignedIn) {
+        router.replace(nextPath);
+        return;
+      }
+    } catch (error) {
+      console.error("[auth] Native Google sign-in failed:", error);
+      setErrorMessage("Could not sign in with Google. Please try again.");
+    }
+    setIsSigningInNatively(false);
+  };
+
   return (
-    <form action={signInWithGoogle.bind(null, nextPath)}>
-      <SubmitButton />
+    <form action={signInWithGoogle.bind(null, nextPath)} onSubmit={handleSubmit}>
+      <SubmitButton isSigningInNatively={isSigningInNatively} />
+      {errorMessage ? (
+        <p role="alert" className="mt-3 text-sm text-destructive">
+          {errorMessage}
+        </p>
+      ) : null}
     </form>
   );
 }

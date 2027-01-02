@@ -133,40 +133,20 @@ export function SmartAddSection({
 
   return (
     <section
-      aria-labelledby="smart-add-title"
+      aria-label="Smart Add"
       // Visual dimming only; the bar's own controls are disabled below.
-      className={cn(
-        "rounded-[30px] border border-border bg-surface p-6 shadow-[0_24px_70px_rgba(13,20,33,0.08)] transition sm:p-8",
-        disabled && "opacity-60"
-      )}
+      className={cn("max-w-3xl transition", disabled && "opacity-60")}
     >
-      <div className="space-y-2">
-        <p className="text-sm font-semibold uppercase tracking-[0.08em] text-brand-strong">
-          Smart Add
-        </p>
-        <h2
-          id="smart-add-title"
-          className="text-2xl font-semibold text-foreground"
-        >
-          Log an expense in one sentence
-        </h2>
-        <p className="text-sm leading-6 text-copy-muted">
-          Type or say something like “250 for coffee at Starbucks yesterday”.
-        </p>
-      </div>
-
-      <div className="mt-5">
-        <SmartAddBar
-          key={barKey}
-          disabled={disabled}
-          disabledReason={disabledReason}
-          busy={waitingForAi}
-          onSubmit={handleSubmit}
-        />
-      </div>
+      <SmartAddBar
+        key={barKey}
+        disabled={disabled}
+        disabledReason={disabledReason}
+        busy={waitingForAi}
+        onSubmit={handleSubmit}
+      />
 
       {disabled && disabledReason ? (
-        <p className="mt-3 text-sm text-copy-muted">{disabledReason}</p>
+        <p className="mt-3 pl-5 text-sm text-copy-muted">{disabledReason}</p>
       ) : null}
 
       {/* Hidden while the AI works, so the card appears once with the new details. */}
