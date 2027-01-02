@@ -1,4 +1,5 @@
 import { GoogleSignInButton } from "@/features/auth/components/google-sign-in-button";
+import { Logo } from "@/components/ui/logo";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 
 type AuthScreenProps = {
@@ -11,9 +12,7 @@ export function AuthScreen({ nextPath, googleClientId }: AuthScreenProps) {
     <div className="min-h-screen bg-[radial-gradient(circle_at_top,_rgba(0,120,97,0.18),_transparent_34%),linear-gradient(180deg,#f6f1e8_0%,#f1ece1_100%)] text-foreground dark:bg-[radial-gradient(circle_at_top,_rgba(0,120,97,0.22),_transparent_34%),linear-gradient(180deg,var(--card)_0%,var(--background)_100%)]">
       <header className="mx-auto flex w-full max-w-7xl items-center justify-between px-4 py-6 sm:px-6 lg:px-8">
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-brand text-sm font-semibold text-white shadow-[0_16px_34px_rgba(0,120,97,0.32)]">
-            TG
-          </div>
+          <Logo className="size-11 rounded-2xl shadow-[0_16px_34px_rgba(0,120,97,0.32)]" />
           <div>
             <p className="text-sm font-semibold tracking-[0.08em] text-brand-strong dark:text-emerald-400">
               FINANCIAL GROWTH SUPPORT
