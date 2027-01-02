@@ -15,6 +15,10 @@ type UseSpeechRecognitionOptions = {
 
 const DEFAULT_SILENCE_TIMEOUT_MS = 2 * 60 * 1000;
 
+/** Shown while the status is "error". */
+export const VOICE_ERROR_MESSAGE =
+  "Couldn't listen. Allow the microphone and check your connection, or type instead.";
+
 /** Errors that mean listening can't continue; anything else is restarted. */
 const FATAL_ERRORS = new Set(["not-allowed", "service-not-allowed", "audio-capture", "network"]);
 
@@ -95,6 +99,14 @@ export function useSpeechRecognition({
     recognizer.continuous = true;
     recognizer.maxAlternatives = 1;
 
+    const finish = (finalStatus: SpeechStatus) => {
+      keepListeningRef.current = false;
+      clearSilenceTimer();
+      recognizerRef.current = null;
+      setStatus(finalStatus);
+      onEndRef.current?.();
+    };
+
     recognizer.onspeechstart = resetSilenceTimer;
     recognizer.onresult = (event) => {
       for (let index = event.resultIndex; index < event.results.length; index += 1) {
@@ -111,29 +123,27 @@ export function useSpeechRecognition({
     };
     recognizer.onerror = (event) => {
       // "no-speech" and "aborted" are routine in continuous mode; onend restarts.
-      if (FATAL_ERRORS.has(event.error)) {
+      if (FATAL_ERRORS.has(event.error) && recognizerRef.current === recognizer) {
         console.warn("[smart-add] Speech recognition error:", event.error);
-        keepListeningRef.current = false;
-        clearSilenceTimer();
-        setStatus("error");
+        // Don't wait for onend: Android's web view doesn't fire it after a denied permission.
+        finish("error");
       }
     };
     recognizer.onend = () => {
+      if (recognizerRef.current !== recognizer) {
+        return; // already finished by a fatal error
+      }
+
       if (keepListeningRef.current) {
         try {
           recognizer.start(); // Chrome stopped by itself (silence or session limit): continue
           return;
         } catch (error) {
           console.warn("[smart-add] Could not restart speech recognition:", error);
-          keepListeningRef.current = false;
-          clearSilenceTimer();
         }
       }
 
-      clearSilenceTimer();
-      recognizerRef.current = null;
-      setStatus((current) => (current === "error" ? current : "idle"));
-      onEndRef.current?.();
+      finish("idle");
     };
 
     recognizerRef.current = recognizer;

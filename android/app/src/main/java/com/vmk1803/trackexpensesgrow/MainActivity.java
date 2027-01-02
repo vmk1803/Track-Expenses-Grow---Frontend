@@ -11,4 +11,11 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
     }
+
+    @Override
+    protected void load() {
+        super.load();
+        // Android draws this scroll bar over the page, so the website's CSS can't hide it.
+        bridge.getWebView().setVerticalScrollBarEnabled(false);
+    }
 }

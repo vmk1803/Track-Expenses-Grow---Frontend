@@ -16,6 +16,7 @@
     "@ai-sdk/react": "^4.0.211",
     "@auth/prisma-adapter": "^2.11.3",
     "@capacitor/android": "^9.2.1",
+    "@capacitor/app": "^9.0.3",
     "@capacitor/core": "^9.2.1",
     "@capawesome/capacitor-google-sign-in": "^9.1.0",
     "@headlessui/react": "^2.2.10",
