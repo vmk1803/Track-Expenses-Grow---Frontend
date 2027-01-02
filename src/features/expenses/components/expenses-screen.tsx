@@ -16,6 +16,7 @@ import {
 } from "react";
 import { ListboxSelect } from "@/components/ui/listbox-select";
 import { Pagination } from "@/components/ui/pagination";
+import { useScreenStore } from "@/components/providers/screen-provider";
 import { incomeService } from "@/features/income/services/income-service";
 import type {
   IncomeAllocationView,
@@ -24,13 +25,16 @@ import type {
 } from "@/features/income/types/income";
 import { expenseService } from "@/features/expenses/services/expense-service";
 import { SmartAddSection } from "@/features/expenses/smart-add/components/smart-add-section";
+import { ExpensesDashboardMobile } from "@/features/expenses/components/expenses-dashboard-mobile";
 import { fieldClass } from "@/features/expenses/components/field-class";
 import {
   formatMonthLabel,
   getCurrentMonthKey,
+  getMonthStart,
   getTodayDateInputValue,
   toMonthKey,
 } from "@/features/expenses/utils/date";
+import { formatCurrency, formatDate } from "@/features/expenses/utils/format";
 import type {
   ExpenseBudgetStatus,
   ExpenseCategory,
@@ -39,6 +43,8 @@ import type {
 } from "@/features/expenses/types/expense";
 import { ApiError } from "@/lib/api/http-client";
 import { cn } from "@/lib/utils/cn";
+import { useExpensesStore } from "@/store/expenses";
+import { selectIsMobileScreen } from "@/store/screen";
 
 type ExpenseDraft = {
   category: string;
@@ -68,26 +74,8 @@ const defaultDraft: ExpenseDraft = {
 
 const PAGE_SIZE_OPTIONS = [10, 25, 50] as const;
 const DEFAULT_PAGE_SIZE = 25;
-
-const currencyFormatter = new Intl.NumberFormat("en-IN", {
-  style: "currency",
-  currency: "INR",
-  maximumFractionDigits: 0,
-});
-
-const displayDateFormatter = new Intl.DateTimeFormat("en-IN", {
-  day: "2-digit",
-  month: "short",
-  year: "numeric",
-});
-
-function formatCurrency(value: number) {
-  return currencyFormatter.format(value);
-}
-
-function formatDate(value: string) {
-  return displayDateFormatter.format(new Date(value));
-}
+/** How many months can be looked back at, including the current one. */
+const MONTHS_LOADED = 12;
 
 function parsePositiveAmount(rawValue: string) {
   const parsed = Number(rawValue);
@@ -545,6 +533,7 @@ function getBudgetErrorMessage(
 }
 
 export function ExpensesScreen() {
+  const isMobile = useScreenStore(selectIsMobileScreen);
   const [expenseCategories, setExpenseCategories] = useState<ExpenseCategory[]>(
     []
   );
@@ -566,6 +555,8 @@ export function ExpensesScreen() {
   const [editErrors, setEditErrors] = useState<DraftErrors>({});
   const [expensePendingDelete, setExpensePendingDelete] =
     useState<ExpenseView | null>(null);
+  // Only for the mobile dashboard, which animates the expense added last.
+  const [lastAdded, setLastAdded] = useState<ExpenseView | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
   const [selectedMonth, setSelectedMonth] = useState(getCurrentMonthKey);
@@ -573,6 +564,23 @@ export function ExpensesScreen() {
   const currentMonthKey = getCurrentMonthKey();
   const isViewingCurrentMonth = selectedMonth === currentMonthKey;
   const selectedMonthLabel = formatMonthLabel(selectedMonth);
+
+  const changeMonth = useCallback((nextMonth: string) => {
+    setSelectedMonth(nextMonth);
+    setPage(1);
+    setLastAdded(null);
+  }, []);
+
+  // Smart Add only works in the current month, so the bottom bar's mic goes back to it.
+  useEffect(
+    () =>
+      useExpensesStore.subscribe((state) => {
+        if (state.isEntryRequested) {
+          changeMonth(getCurrentMonthKey());
+        }
+      }),
+    [changeMonth]
+  );
 
   // Current month plus every month that has at least one expense, newest first.
   const monthOptions = useMemo(() => {
@@ -584,13 +592,15 @@ export function ExpensesScreen() {
       .map((key) => ({ value: key, label: formatMonthLabel(key) }));
   }, [expenses, currentMonthKey]);
 
-  const monthExpenses = useMemo(
-    () =>
-      expenses.filter(
-        (expense) => toMonthKey(expense.spentDate) === selectedMonth
-      ),
-    [expenses, selectedMonth]
-  );
+  const monthExpenses = useMemo(() => {
+    const items = expenses.filter(
+      (expense) => toMonthKey(expense.spentDate) === selectedMonth
+    );
+    // Mobile groups the list by day; expenses arrive sorted by when they were entered.
+    return isMobile
+      ? items.sort((left, right) => right.spentDate.localeCompare(left.spentDate))
+      : items;
+  }, [expenses, selectedMonth, isMobile]);
 
   // Clamp at derive time so deleting the last row of the last page falls back
   // to the previous page without an extra effect.
@@ -618,7 +628,7 @@ export function ExpensesScreen() {
       await Promise.allSettled([
         incomeService.listIncome(),
         expenseService.getExpenseCategories(),
-        expenseService.listExpenses(),
+        expenseService.listExpenses({ from: getMonthStart(MONTHS_LOADED - 1) }),
       ]);
 
     if (incomeResult.status === "fulfilled") {
@@ -661,7 +671,7 @@ export function ExpensesScreen() {
           await Promise.allSettled([
             incomeService.listIncome(),
             expenseService.getExpenseCategories(),
-            expenseService.listExpenses(),
+            expenseService.listExpenses({ from: getMonthStart(MONTHS_LOADED - 1) }),
           ]);
 
         if (!isMounted) {
@@ -877,6 +887,7 @@ export function ExpensesScreen() {
   // mirroring the success path of handleAddExpense.
   const handleSmartAddCreated = (expense: ExpenseView) => {
     setExpenses((current) => sortExpenses([expense, ...current]));
+    setLastAdded(expense);
     setSelectedMonth(toMonthKey(expense.spentDate));
     setPage(1);
   };
@@ -916,6 +927,7 @@ export function ExpensesScreen() {
       const response = await expenseService.createExpense(payload);
 
       setExpenses((current) => sortExpenses([response.expense, ...current]));
+      setLastAdded(response.expense);
       setSelectedMonth(toMonthKey(response.expense.spentDate));
       setPage(1);
       resetComposer();
@@ -1083,6 +1095,26 @@ export function ExpensesScreen() {
 
   const incomeLeft = currentIncome.totalIncome - totalSpent;
 
+  const pagination =
+    monthExpenses.length > PAGE_SIZE_OPTIONS[0] ? (
+      <Pagination
+        label="Expense pages"
+        page={currentPage}
+        pageCount={pageCount}
+        pageSize={pageSize}
+        pageSizeOptions={PAGE_SIZE_OPTIONS}
+        totalItems={monthExpenses.length}
+        onPageChange={(nextPage) => {
+          setPage(nextPage);
+          setLastAdded(null);
+        }}
+        onPageSizeChange={(nextSize) => {
+          setPageSize(nextSize);
+          setPage(1);
+        }}
+      />
+    ) : null;
+
   return (
     <>
       <ErrorPopup notice={errorNotice} onClose={() => setErrorNotice(null)} />
@@ -1154,267 +1186,275 @@ export function ExpensesScreen() {
           onSaveError={(error) => setErrorNotice(normalizeApiError(error))}
         />
 
-        <section className="rounded-[30px] border border-border bg-surface p-6 shadow-[0_24px_70px_rgba(13,20,33,0.08)] sm:p-8">
-          <div className="space-y-6 border-b border-border/70 pb-6">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-              <div className="space-y-2">
-                <p className="text-sm font-semibold uppercase tracking-[0.08em] text-brand-strong">
-                  Monthly budget
-                </p>
-                <h2 className="text-2xl font-semibold text-foreground">
-                  Where your money is going
-                </h2>
-                <p className="max-w-2xl text-sm leading-6 text-copy-muted">
-                  Spending for the selected month against your monthly category
-                  limits.
-                </p>
-              </div>
-
-              <ListboxSelect
-                ariaLabel="Month"
-                value={selectedMonth}
-                options={monthOptions}
-                onChange={(nextMonth) => {
-                  setSelectedMonth(nextMonth);
-                  setPage(1);
-                }}
-                className="w-full shrink-0 sm:w-52"
-              />
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div className="rounded-[22px] border border-border bg-background px-4 py-4">
-                <p className="text-sm font-medium text-copy-muted">Income</p>
-                <p className="mt-2 text-xl font-semibold text-foreground">
-                  {formatCurrency(currentIncome.totalIncome)}
-                </p>
-                <p className="mt-1 text-xs text-copy-muted">
-                  {formatCurrency(currentIncome.totalAllocated)} budgeted
-                </p>
-              </div>
-              <div className="rounded-[22px] border border-border bg-background px-4 py-4">
-                <p className="text-sm font-medium text-copy-muted">Spent</p>
-                <p className="mt-2 text-xl font-semibold text-foreground">
-                  {formatCurrency(totalSpent)}
-                </p>
-                <p className="mt-1 text-xs text-copy-muted">
-                  in {selectedMonthLabel} · of{" "}
-                  {formatCurrency(currentIncome.totalAllocated)} budgeted
-                </p>
-              </div>
-              <div className="rounded-[22px] border border-border bg-background px-4 py-4">
-                <p className="text-sm font-medium text-copy-muted">Left</p>
-                <p
-                  className={cn(
-                    "mt-2 text-xl font-semibold",
-                    incomeLeft < 0 ? "text-rose-600" : "text-brand-strong"
-                  )}
-                >
-                  {formatCurrency(incomeLeft)}
-                </p>
-                <p className="mt-1 text-xs text-copy-muted">
-                  after {selectedMonthLabel} spending
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-6 grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
-            {budgetStatuses.map((status) => {
-              const spentRatio =
-                status.limit > 0 ? Math.min(status.spent / status.limit, 1) : 0;
-
-              return (
-                <div
-                  key={status.category}
-                  className="rounded-[24px] border border-border bg-background px-5 py-5"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="text-sm font-semibold uppercase tracking-[0.08em] text-brand-strong">
-                        {status.categoryName}
-                      </p>
-                      <p className="mt-2 text-sm text-copy-muted">
-                        Limit {formatCurrency(status.limit)}
-                      </p>
-                    </div>
-                    <span
-                      className={cn(
-                        "rounded-full px-3 py-1 text-xs font-semibold",
-                        status.remaining <= 0
-                          ? "bg-rose-100 text-rose-700"
-                          : "bg-brand/10 text-brand-strong"
-                      )}
-                    >
-                      {status.remaining < 0
-                        ? `Over by ${formatCurrency(Math.abs(status.remaining))}`
-                        : `${formatCurrency(status.remaining)} left`}
-                    </span>
-                  </div>
-
-                  <div className="mt-4">
-                    <div className="h-2 rounded-full bg-brand/10">
-                      <div
-                        className={cn(
-                          "h-2 rounded-full transition-all",
-                          status.remaining <= 0 ? "bg-rose-500" : "bg-brand"
-                        )}
-                        style={{ width: `${spentRatio * 100}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="mt-4 flex items-center justify-between text-sm text-copy-muted">
-                    <span>Spent {formatCurrency(status.spent)}</span>
-                    <span>{Math.round(spentRatio * 100)}% used</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-
-        <section className="rounded-[30px] border border-border bg-surface p-6 shadow-[0_24px_70px_rgba(13,20,33,0.08)] sm:p-8">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="text-2xl font-semibold text-foreground">
-                Expenses
-              </h2>
-              <p className="mt-1 text-sm text-copy-muted">
-                {selectedMonthLabel}
-                {" · "}
-                {monthExpenses.length}{" "}
-                {monthExpenses.length === 1 ? "entry" : "entries"}
-                {" · "}
-                {formatCurrency(totalSpent)} spent
-              </p>
-            </div>
-
-            <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  void handleRefresh();
-                }}
-                disabled={isRefreshing || pendingAction !== null}
-                className="inline-flex h-11 flex-1 items-center justify-center rounded-2xl border border-border bg-background px-4 text-sm font-medium text-copy-muted transition hover:border-brand/40 hover:text-brand disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none"
-              >
-                {isRefreshing ? "Refreshing..." : "Refresh"}
-              </button>
-              <button
-                type="button"
-                onClick={openAddModal}
-                disabled={!isViewingCurrentMonth}
-                title={
-                  isViewingCurrentMonth
-                    ? undefined
-                    : `Switch to ${formatMonthLabel(currentMonthKey)} to add expenses`
-                }
-                className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-2xl bg-brand px-4 text-sm font-semibold text-white shadow-[0_16px_36px_rgba(0,120,97,0.24)] transition hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none disabled:hover:bg-brand sm:flex-none"
-              >
-                <svg
-                  viewBox="0 0 20 20"
-                  className="h-4 w-4"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  aria-hidden="true"
-                >
-                  <path d="M10 4.5v11M4.5 10h11" strokeLinecap="round" />
-                </svg>
-                Add expense
-              </button>
-            </div>
-          </div>
-
-          {monthExpenses.length === 0 ? (
-            <div className="mt-6 flex flex-col items-center justify-center rounded-[24px] border border-dashed border-border bg-background px-6 py-14 text-center">
-              <div className="max-w-lg space-y-4">
-                <h3 className="text-xl font-semibold text-foreground">
-                  No expenses in {selectedMonthLabel} yet
-                </h3>
-                <p className="text-sm leading-6 text-copy-muted">
-                  “What gets tracked gets improved.” Add your first expense and
-                  this list will start showing where your budget goes.
-                </p>
-                <button
-                  type="button"
-                  onClick={openAddModal}
-                  disabled={!isViewingCurrentMonth}
-                  className="inline-flex h-11 items-center justify-center rounded-2xl bg-brand px-5 text-sm font-semibold text-white shadow-[0_16px_36px_rgba(0,120,97,0.24)] transition hover:bg-brand-strong"
-                >
-                  Add expense
-                </button>
-              </div>
-            </div>
-          ) : (
-            <ul className="mt-6 divide-y divide-border overflow-hidden rounded-[24px] border border-border bg-background">
-              {pagedExpenses.map((expense) => (
-                <li
-                  key={expense.id}
-                  className="group flex items-center gap-3 px-4 py-3 sm:gap-4 sm:px-5"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <p className="truncate font-medium text-foreground">
-                        {expense.description}
-                      </p>
-                      {expense.recurringId ? (
-                        <span
-                          title="Auto-generated from a recurring template. Edit it on the Income page → recurring items."
-                          className="inline-flex shrink-0 items-center rounded-full border border-brand/30 bg-brand/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-brand-strong"
-                        >
-                          Recurring
-                        </span>
-                      ) : null}
-                    </div>
-                    <p className="mt-0.5 truncate text-xs text-copy-muted">
-                      <span className="font-semibold uppercase tracking-[0.06em] text-brand-strong">
-                        {expense.categoryName}
-                      </span>
-                      <span aria-hidden="true"> · </span>
-                      {formatDate(expense.spentDate)}
+        {isMobile ? (
+          <ExpensesDashboardMobile
+            months={monthOptions.map((option) => option.value)}
+            selectedMonth={selectedMonth}
+            isCurrentMonth={isViewingCurrentMonth}
+            totalIncome={currentIncome.totalIncome}
+            totalBudgeted={currentIncome.totalAllocated}
+            totalSpent={totalSpent}
+            budgets={budgetStatuses}
+            expenses={pagedExpenses}
+            entryCount={monthExpenses.length}
+            lastAdded={lastAdded}
+            isRefreshing={isRefreshing}
+            pendingAction={pendingAction}
+            pagination={pagination}
+            onMonthChange={changeMonth}
+            onRefresh={() => {
+              void handleRefresh();
+            }}
+            onAdd={openAddModal}
+            onEdit={handleStartEdit}
+            onDelete={setExpensePendingDelete}
+          />
+        ) : (
+          <>
+            <section className="rounded-[30px] border border-border bg-surface p-6 shadow-[0_24px_70px_rgba(13,20,33,0.08)] sm:p-8">
+              <div className="space-y-6 border-b border-border/70 pb-6">
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="space-y-2">
+                    <p className="text-sm font-semibold uppercase tracking-[0.08em] text-brand-strong">
+                      Monthly budget
+                    </p>
+                    <h2 className="text-2xl font-semibold text-foreground">
+                      Where your money is going
+                    </h2>
+                    <p className="max-w-2xl text-sm leading-6 text-copy-muted">
+                      Spending for the selected month against your monthly category
+                      limits.
                     </p>
                   </div>
 
-                  <p className="shrink-0 font-semibold tabular-nums text-foreground">
-                    {formatCurrency(expense.amount)}
-                  </p>
+                  <ListboxSelect
+                    ariaLabel="Month"
+                    value={selectedMonth}
+                    options={monthOptions}
+                    onChange={changeMonth}
+                    className="w-full shrink-0 sm:w-52"
+                  />
+                </div>
 
-                  <div className="flex w-[4.5rem] shrink-0 justify-end">
-                    {expense.recurringId ? null : (
-                      <div className="transition [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-within:opacity-100">
-                        <ActionIcons
-                          busy={pendingAction === expense.id}
-                          onEdit={() => handleStartEdit(expense)}
-                          onDelete={() => setExpensePendingDelete(expense)}
-                        />
-                      </div>
-                    )}
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="rounded-[22px] border border-border bg-background px-4 py-4">
+                    <p className="text-sm font-medium text-copy-muted">Income</p>
+                    <p className="mt-2 text-xl font-semibold text-foreground">
+                      {formatCurrency(currentIncome.totalIncome)}
+                    </p>
+                    <p className="mt-1 text-xs text-copy-muted">
+                      {formatCurrency(currentIncome.totalAllocated)} budgeted
+                    </p>
                   </div>
-                </li>
-              ))}
-            </ul>
-          )}
+                  <div className="rounded-[22px] border border-border bg-background px-4 py-4">
+                    <p className="text-sm font-medium text-copy-muted">Spent</p>
+                    <p className="mt-2 text-xl font-semibold text-foreground">
+                      {formatCurrency(totalSpent)}
+                    </p>
+                    <p className="mt-1 text-xs text-copy-muted">
+                      in {selectedMonthLabel} · of{" "}
+                      {formatCurrency(currentIncome.totalAllocated)} budgeted
+                    </p>
+                  </div>
+                  <div className="rounded-[22px] border border-border bg-background px-4 py-4">
+                    <p className="text-sm font-medium text-copy-muted">Left</p>
+                    <p
+                      className={cn(
+                        "mt-2 text-xl font-semibold",
+                        incomeLeft < 0 ? "text-rose-600" : "text-brand-strong"
+                      )}
+                    >
+                      {formatCurrency(incomeLeft)}
+                    </p>
+                    <p className="mt-1 text-xs text-copy-muted">
+                      after {selectedMonthLabel} spending
+                    </p>
+                  </div>
+                </div>
+              </div>
 
-          {monthExpenses.length > PAGE_SIZE_OPTIONS[0] ? (
-            <div className="mt-4">
-              <Pagination
-                label="Expense pages"
-                page={currentPage}
-                pageCount={pageCount}
-                pageSize={pageSize}
-                pageSizeOptions={PAGE_SIZE_OPTIONS}
-                totalItems={monthExpenses.length}
-                onPageChange={setPage}
-                onPageSizeChange={(nextSize) => {
-                  setPageSize(nextSize);
-                  setPage(1);
-                }}
-              />
-            </div>
-          ) : null}
-        </section>
+              <div className="mt-6 grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
+                {budgetStatuses.map((status) => {
+                  const spentRatio =
+                    status.limit > 0 ? Math.min(status.spent / status.limit, 1) : 0;
+
+                  return (
+                    <div
+                      key={status.category}
+                      className="rounded-[24px] border border-border bg-background px-5 py-5"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="text-sm font-semibold uppercase tracking-[0.08em] text-brand-strong">
+                            {status.categoryName}
+                          </p>
+                          <p className="mt-2 text-sm text-copy-muted">
+                            Limit {formatCurrency(status.limit)}
+                          </p>
+                        </div>
+                        <span
+                          className={cn(
+                            "rounded-full px-3 py-1 text-xs font-semibold",
+                            status.remaining <= 0
+                              ? "bg-rose-100 text-rose-700"
+                              : "bg-brand/10 text-brand-strong"
+                          )}
+                        >
+                          {status.remaining < 0
+                            ? `Over by ${formatCurrency(Math.abs(status.remaining))}`
+                            : `${formatCurrency(status.remaining)} left`}
+                        </span>
+                      </div>
+
+                      <div className="mt-4">
+                        <div className="h-2 rounded-full bg-brand/10">
+                          <div
+                            className={cn(
+                              "h-2 rounded-full transition-all",
+                              status.remaining <= 0 ? "bg-rose-500" : "bg-brand"
+                            )}
+                            style={{ width: `${spentRatio * 100}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="mt-4 flex items-center justify-between text-sm text-copy-muted">
+                        <span>Spent {formatCurrency(status.spent)}</span>
+                        <span>{Math.round(spentRatio * 100)}% used</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section className="rounded-[30px] border border-border bg-surface p-6 shadow-[0_24px_70px_rgba(13,20,33,0.08)] sm:p-8">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h2 className="text-2xl font-semibold text-foreground">
+                    Expenses
+                  </h2>
+                  <p className="mt-1 text-sm text-copy-muted">
+                    {selectedMonthLabel}
+                    {" · "}
+                    {monthExpenses.length}{" "}
+                    {monthExpenses.length === 1 ? "entry" : "entries"}
+                    {" · "}
+                    {formatCurrency(totalSpent)} spent
+                  </p>
+                </div>
+
+                <div className="flex gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void handleRefresh();
+                    }}
+                    disabled={isRefreshing || pendingAction !== null}
+                    className="inline-flex h-11 flex-1 items-center justify-center rounded-2xl border border-border bg-background px-4 text-sm font-medium text-copy-muted transition hover:border-brand/40 hover:text-brand disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none"
+                  >
+                    {isRefreshing ? "Refreshing..." : "Refresh"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openAddModal}
+                    disabled={!isViewingCurrentMonth}
+                    title={
+                      isViewingCurrentMonth
+                        ? undefined
+                        : `Switch to ${formatMonthLabel(currentMonthKey)} to add expenses`
+                    }
+                    className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-2xl bg-brand px-4 text-sm font-semibold text-white shadow-[0_16px_36px_rgba(0,120,97,0.24)] transition hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none disabled:hover:bg-brand sm:flex-none"
+                  >
+                    <svg
+                      viewBox="0 0 20 20"
+                      className="h-4 w-4"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      aria-hidden="true"
+                    >
+                      <path d="M10 4.5v11M4.5 10h11" strokeLinecap="round" />
+                    </svg>
+                    Add expense
+                  </button>
+                </div>
+              </div>
+
+              {monthExpenses.length === 0 ? (
+                <div className="mt-6 flex flex-col items-center justify-center rounded-[24px] border border-dashed border-border bg-background px-6 py-14 text-center">
+                  <div className="max-w-lg space-y-4">
+                    <h3 className="text-xl font-semibold text-foreground">
+                      No expenses in {selectedMonthLabel} yet
+                    </h3>
+                    <p className="text-sm leading-6 text-copy-muted">
+                      “What gets tracked gets improved.” Add your first expense and
+                      this list will start showing where your budget goes.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={openAddModal}
+                      disabled={!isViewingCurrentMonth}
+                      className="inline-flex h-11 items-center justify-center rounded-2xl bg-brand px-5 text-sm font-semibold text-white shadow-[0_16px_36px_rgba(0,120,97,0.24)] transition hover:bg-brand-strong"
+                    >
+                      Add expense
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <ul className="mt-6 divide-y divide-border overflow-hidden rounded-[24px] border border-border bg-background">
+                  {pagedExpenses.map((expense) => (
+                    <li
+                      key={expense.id}
+                      className="group flex items-center gap-3 px-4 py-3 sm:gap-4 sm:px-5"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <p className="truncate font-medium text-foreground">
+                            {expense.description}
+                          </p>
+                          {expense.recurringId ? (
+                            <span
+                              title="Auto-generated from a recurring template. Edit it on the Income page → recurring items."
+                              className="inline-flex shrink-0 items-center rounded-full border border-brand/30 bg-brand/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-brand-strong"
+                            >
+                              Recurring
+                            </span>
+                          ) : null}
+                        </div>
+                        <p className="mt-0.5 truncate text-xs text-copy-muted">
+                          <span className="font-semibold uppercase tracking-[0.06em] text-brand-strong">
+                            {expense.categoryName}
+                          </span>
+                          <span aria-hidden="true"> · </span>
+                          {formatDate(expense.spentDate)}
+                        </p>
+                      </div>
+
+                      <p className="shrink-0 font-semibold tabular-nums text-foreground">
+                        {formatCurrency(expense.amount)}
+                      </p>
+
+                      <div className="flex w-[4.5rem] shrink-0 justify-end">
+                        {expense.recurringId ? null : (
+                          <div className="transition [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-within:opacity-100">
+                            <ActionIcons
+                              busy={pendingAction === expense.id}
+                              onEdit={() => handleStartEdit(expense)}
+                              onDelete={() => setExpensePendingDelete(expense)}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {pagination ? <div className="mt-4">{pagination}</div> : null}
+            </section>
+          </>
+        )}
       </div>
     </>
   );

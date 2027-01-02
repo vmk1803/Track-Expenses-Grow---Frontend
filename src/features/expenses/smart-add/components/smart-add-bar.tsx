@@ -1,10 +1,14 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { ArrowUp, LoaderCircle, Mic, Square } from "lucide-react";
 import type { SmartAddSubmission } from "@/features/expenses/smart-add/types";
-import { useSpeechRecognition } from "@/features/expenses/smart-add/voice/use-speech-recognition";
+import {
+  useSpeechRecognition,
+  VOICE_ERROR_MESSAGE,
+} from "@/features/expenses/smart-add/voice/use-speech-recognition";
 import { cn } from "@/lib/utils/cn";
+import { useExpensesStore } from "@/store/expenses";
 
 const ACTION_BUTTON_CLASS =
   "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand text-white transition hover:bg-brand-strong disabled:cursor-not-allowed";
@@ -29,6 +33,41 @@ export function SmartAddBar({ disabled, disabledReason, busy, onSubmit }: SmartA
     },
   });
   const listening = status === "listening";
+  const inputRef = useRef<HTMLInputElement>(null);
+  const isEntryRequested = useExpensesStore((state) => state.isEntryRequested);
+  const clearEntryRequest = useExpensesStore((state) => state.clearEntryRequest);
+  const setStopListening = useExpensesStore((state) => state.setStopListening);
+  // Speaking over text that is already there would join two expenses into one.
+  const canStartSpeaking = isSupported && !listening && !busy && !text.trim();
+
+  useEffect(() => {
+    if (!isEntryRequested || disabled) {
+      return;
+    }
+
+    // Deferred, because React's development double mount would otherwise stop
+    // the microphone right after it starts.
+    const timeoutId = setTimeout(() => {
+      clearEntryRequest();
+      inputRef.current?.scrollIntoView({ block: "center" });
+      if (canStartSpeaking) {
+        start();
+      } else {
+        inputRef.current?.focus({ preventScroll: true });
+      }
+    }, 0);
+    return () => clearTimeout(timeoutId);
+  }, [isEntryRequested, disabled, canStartSpeaking, start, clearEntryRequest]);
+
+  // Lets the bottom bar's button show that we are listening, and stop it.
+  useEffect(() => {
+    if (!listening) {
+      return;
+    }
+
+    setStopListening(stop);
+    return () => setStopListening(null);
+  }, [listening, stop, setStopListening]);
 
   const handleChange = (value: string) => {
     setText(value);
@@ -65,6 +104,7 @@ export function SmartAddBar({ disabled, disabledReason, busy, onSubmit }: SmartA
           Describe an expense
         </label>
         <input
+          ref={inputRef}
           id="smart-add-input"
           type="text"
           // Spoken phrases appear here after each pause (no word-by-word transcript).
@@ -123,10 +163,14 @@ export function SmartAddBar({ disabled, disabledReason, busy, onSubmit }: SmartA
 
       {/* Always rendered so screen readers announce the change. */}
       <div role="status" aria-live="polite">
-        {busy || listening ? (
+        {busy ? (
           <p className="mt-3 pl-5 text-sm text-brand-strong dark:text-emerald-400">
-            {busy ? "Enhancing with AI…" : "Listening… pause anytime, tap stop when done."}
+            Enhancing with AI…
           </p>
+        ) : listening ? (
+          <p className="sr-only">Listening…</p>
+        ) : status === "error" && !text ? (
+          <p className="mt-3 pl-5 text-sm text-rose-600 dark:text-rose-300">{VOICE_ERROR_MESSAGE}</p>
         ) : null}
       </div>
     </form>

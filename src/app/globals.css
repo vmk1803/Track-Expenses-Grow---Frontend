@@ -88,6 +88,57 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+
+  /* "backwards" and no end state: once finished, later changes can still use transitions. */
+  --animate-ring-draw: ring-draw 1.3s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  --animate-alert-pulse: alert-pulse 0.7s ease 1.4s 2;
+  --animate-row-in: row-in 0.5s cubic-bezier(0.22, 1, 0.36, 1), row-highlight 2s ease-out;
+  --animate-float-up: float-up 1.3s ease both;
+  --animate-glow: glow 1.2s ease-out both;
+
+  @keyframes ring-draw {
+    from {
+      stroke-dashoffset: 100;
+    }
+  }
+  @keyframes alert-pulse {
+    50% {
+      transform: scale(1.14);
+    }
+  }
+  @keyframes row-in {
+    from {
+      grid-template-rows: 0fr;
+      opacity: 0;
+    }
+  }
+  @keyframes row-highlight {
+    from {
+      background-color: color-mix(in srgb, var(--brand) 30%, transparent);
+    }
+  }
+  @keyframes float-up {
+    from {
+      opacity: 0;
+      transform: translateY(1rem);
+    }
+    25% {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+      transform: translateY(-0.875rem);
+    }
+  }
+  @keyframes glow {
+    30% {
+      opacity: 1;
+    }
+    from,
+    to {
+      opacity: 0;
+    }
+  }
 }
 
 * {

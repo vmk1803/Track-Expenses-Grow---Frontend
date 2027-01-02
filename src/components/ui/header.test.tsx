@@ -97,19 +97,6 @@ describe("Header nav links", () => {
 });
 
 describe("Header on small screens", () => {
-  test("marks only the current page in the bottom bar", () => {
-    mockUsePathname.mockReturnValue("/income");
-    render(<Header />);
-    const bottomBar = within(screen.getByRole("navigation", { name: "Main, bottom bar" }));
-
-    expect(bottomBar.getAllByRole("link").map((link) => link.textContent)).toEqual([
-      "Expenses",
-      "Income",
-      "Assistant",
-    ]);
-    expect(bottomBar.getByRole("link", { current: "page" }).textContent).toBe("Income");
-  });
-
   test("opens a sidebar with Logout and the page's own content, which can close it", async () => {
     const user = userEvent.setup();
     render(

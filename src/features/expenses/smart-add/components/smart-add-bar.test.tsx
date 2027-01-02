@@ -1,12 +1,15 @@
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SmartAddBar } from "@/features/expenses/smart-add/components/smart-add-bar";
+import { useExpensesStore } from "@/store/expenses";
 
 const mockVoice = { isSupported: true, status: "idle", start: jest.fn(), stop: jest.fn() };
 
 jest.mock("@/features/expenses/smart-add/voice/use-speech-recognition", () => ({
   useSpeechRecognition: () => mockVoice,
+  VOICE_ERROR_MESSAGE: "Couldn't listen.",
 }));
 
 const renderBar = (props: Partial<React.ComponentProps<typeof SmartAddBar>> = {}) => {
@@ -54,5 +57,75 @@ describe("SmartAddBar", () => {
 
     expect(mockVoice.stop).toHaveBeenCalledTimes(1);
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  test("lets the bottom bar stop it only while listening", () => {
+    mockVoice.status = "listening";
+    const { rerender } = render(<SmartAddBar disabled={false} busy={false} onSubmit={jest.fn()} />);
+    expect(useExpensesStore.getState().stopListening).toBe(mockVoice.stop);
+
+    mockVoice.status = "idle";
+    rerender(<SmartAddBar disabled={false} busy={false} onSubmit={jest.fn()} />);
+    expect(useExpensesStore.getState().stopListening).toBeNull();
+  });
+
+  test("says why nothing happens when the microphone can't be used", () => {
+    mockVoice.status = "error";
+    renderBar();
+
+    expect(screen.getByRole("status").textContent).toBe("Couldn't listen.");
+    expect(screen.getByRole("button", { name: "Start voice input" })).toBeTruthy();
+  });
+
+  describe("when the bottom bar asks for an entry", () => {
+    const requestEntry = () => act(() => useExpensesStore.getState().requestEntry());
+    const isRequested = () => useExpensesStore.getState().isEntryRequested;
+
+    beforeEach(() => {
+      // jsdom has no scrollIntoView.
+      Element.prototype.scrollIntoView = jest.fn();
+      useExpensesStore.setState({ isEntryRequested: false });
+    });
+
+    test("starts listening once, also when the bar appears after the request", async () => {
+      requestEntry();
+      render(
+        <StrictMode>
+          <SmartAddBar disabled={false} busy={false} onSubmit={jest.fn()} />
+        </StrictMode>
+      );
+
+      await waitFor(() => expect(mockVoice.start).toHaveBeenCalledTimes(1));
+      expect(isRequested()).toBe(false);
+    });
+
+    test("opens the text field when the browser has no voice input", async () => {
+      mockVoice.isSupported = false;
+      renderBar();
+      requestEntry();
+
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByLabelText("Describe an expense"))
+      );
+      expect(mockVoice.start).not.toHaveBeenCalled();
+    });
+
+    test("doesn't speak over text that is already there", async () => {
+      renderBar();
+      await userEvent.type(screen.getByLabelText("Describe an expense"), "250 for coffee");
+      requestEntry();
+
+      await waitFor(() => expect(isRequested()).toBe(false));
+      expect(mockVoice.start).not.toHaveBeenCalled();
+    });
+
+    test("waits while the bar is disabled", async () => {
+      renderBar({ disabled: true });
+      requestEntry();
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+      expect(isRequested()).toBe(true);
+      expect(mockVoice.start).not.toHaveBeenCalled();
+    });
   });
 });

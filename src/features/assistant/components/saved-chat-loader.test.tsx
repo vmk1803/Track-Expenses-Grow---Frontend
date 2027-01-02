@@ -2,6 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test } from "@jest/
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { UIMessage } from "ai";
+import { ScreenProvider } from "@/components/providers/screen-provider";
 import { AssistantScreen } from "@/features/assistant/components/assistant-screen";
 import { assistantService } from "@/features/assistant/services/assistant-service";
 import { useAssistantStore } from "@/store/assistant";
@@ -21,6 +22,10 @@ const messages: UIMessage[] = [
   { id: "u1", role: "user", parts: [{ type: "text", text: "How much did I spend?" }] },
   { id: "a1", role: "assistant", parts: [{ type: "text", text: "You spent ₹500." }] },
 ];
+
+function Screen({ children }: { children: React.ReactNode }) {
+  return <ScreenProvider deviceType="desktop">{children}</ScreenProvider>;
+}
 
 describe("opening a saved chat", () => {
   beforeAll(() => {
@@ -44,7 +49,7 @@ describe("opening a saved chat", () => {
       .spyOn(assistantService, "listMessages")
       .mockResolvedValue({ messages });
 
-    render(<AssistantScreen />);
+    render(<AssistantScreen />, { wrapper: Screen });
 
     expect(screen.getByRole("status").textContent).toBe("Loading chat…");
     expect(screen.queryByRole("textbox")).toBeNull();
@@ -61,7 +66,7 @@ describe("opening a saved chat", () => {
       .mockResolvedValue({ messages });
     const newChatId = useAssistantStore.getState().chats[0].id;
 
-    render(<AssistantScreen />);
+    render(<AssistantScreen />, { wrapper: Screen });
     await screen.findByText("You spent ₹500.");
     act(() => useAssistantStore.getState().selectChat(newChatId));
     expect(screen.queryByText("You spent ₹500.")).toBeNull();
@@ -78,7 +83,7 @@ describe("opening a saved chat", () => {
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValueOnce({ messages });
 
-    render(<AssistantScreen />);
+    render(<AssistantScreen />, { wrapper: Screen });
     expect((await screen.findByRole("alert")).textContent).toContain("Couldn't load this chat.");
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
 
